@@ -31,7 +31,7 @@ func (e *Engine) Reconcile(ctx context.Context) error {
 // removeOrphanFiles deletes stale FFmpeg temp files and covers the ledger does
 // not know, one directory page at a time.
 func (e *Engine) removeOrphanFiles(ctx context.Context) error {
-	directory, err := os.Open(e.Config.Cache.Path)
+	directory, err := os.Open(e.Config.Thumbnail.Path)
 	if err != nil {
 		return err
 	}
@@ -62,7 +62,7 @@ func (e *Engine) removeOrphanFiles(ctx context.Context) error {
 // staleTempAge, or a cover with no ledger row that no request is using.
 func (e *Engine) removeIfOrphan(ctx context.Context, item fs.DirEntry) error {
 	name := item.Name()
-	path := filepath.Join(e.Config.Cache.Path, name)
+	path := filepath.Join(e.Config.Thumbnail.Path, name)
 	if strings.HasPrefix(name, ".frame-") && strings.HasSuffix(name, ".webp") {
 		info, err := item.Info()
 		if errors.Is(err, fs.ErrNotExist) {
@@ -118,7 +118,7 @@ func (e *Engine) forgetMissingFiles(ctx context.Context) error {
 		for _, x := range batch {
 			cursor = x.key
 			e.budget.Lock()
-			_, err = os.Stat(filepath.Join(e.Config.Cache.Path, x.key+".webp"))
+			_, err = os.Stat(filepath.Join(e.Config.Thumbnail.Path, x.key+".webp"))
 			if errors.Is(err, os.ErrNotExist) {
 				err = e.forget(ctx, x.key, x.size)
 			}

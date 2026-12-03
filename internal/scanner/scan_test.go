@@ -26,7 +26,7 @@ func fixture(t *testing.T) (*Scanner, string) {
 	if e := os.Mkdir(root, 0o700); e != nil {
 		t.Fatal(e)
 	}
-	env := map[string]string{"VVIDEO_AUTH__TOKEN": "test", "VVIDEO_MEDIA": fmt.Sprintf(`[{"path":%q}]`, root)}
+	env := map[string]string{"VVIDEO_AUTH__TOKEN": "test", "VVIDEO_MEDIA": fmt.Sprintf(`[%q]`, root)}
 	lookupEnv := func(k string) (string, bool) {
 		v, ok := env[k]
 		return v, ok
@@ -90,8 +90,8 @@ func TestWalkBoundedPagesAndUnchangedScan(t *testing.T) {
 	if tasks != 257 {
 		t.Fatal("duplicate or absent jobs")
 	}
-	if s.Metrics.Peak.Load() > 2 {
-		t.Fatal("attribute concurrency exceeded")
+	if peak := s.Metrics.Peak.Load(); peak > 4 {
+		t.Fatalf("peak attribute concurrency %d exceeds the built-in limit of 4", peak)
 	}
 }
 func TestFailedPublicationKeepsOldGeneration(t *testing.T) {

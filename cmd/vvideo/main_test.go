@@ -92,7 +92,7 @@ func TestRunConfigErrors(t *testing.T) {
 			}
 			t.Setenv("VVIDEO_SERVER__PORT", "0")
 			t.Setenv("VVIDEO_AUTH__TOKEN", "token")
-			t.Setenv("VVIDEO_MEDIA", `[{"path":"media"}]`)
+			t.Setenv("VVIDEO_MEDIA", `["media"]`)
 			var stdout, stderr bytes.Buffer
 			if code := run(tc.args, &stdout, &stderr); code != exitFailure {
 				t.Fatalf("exit %d, want %d", code, exitFailure)
@@ -109,7 +109,7 @@ func TestRunLogsFailuresOnceTheLoggerIsReady(t *testing.T) {
 	t.Chdir(dir)
 	t.Setenv("PATH", "") // ffmpeg and ffprobe are missing, so startup fails
 	t.Setenv("VVIDEO_AUTH__TOKEN", "token")
-	t.Setenv("VVIDEO_MEDIA", `[{"path":"media"}]`)
+	t.Setenv("VVIDEO_MEDIA", `["media"]`)
 	defaultLogger := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(defaultLogger) })
 	var stdout, stderr bytes.Buffer
@@ -128,9 +128,9 @@ func TestRunLogsFailuresOnceTheLoggerIsReady(t *testing.T) {
 func TestLoggerOutputs(t *testing.T) {
 	file := t.TempDir() + "/logs/vvideo.log"
 	var c config.Config
-	c.Log.Level, c.Log.Format, c.Log.Output, c.Log.File = slog.LevelWarn, "text", "file", file
+	c.Log.Level, c.Log.Format, c.Log.File = slog.LevelWarn, "text", file
 	for range 2 { // a restart appends instead of truncating
-		logger, closeLog, err := newLogger(c, nil, nil)
+		logger, closeLog, err := newLogger(c, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -147,14 +147,14 @@ func TestLoggerOutputs(t *testing.T) {
 	if got := string(data); strings.Count(got, "level=WARN msg=shown n=1\n") != 2 || strings.Contains(got, "hidden") {
 		t.Fatalf("log file content:\n%s", got)
 	}
-	var stdout, stderr bytes.Buffer
-	c.Log.Level, c.Log.Format, c.Log.Output, c.Log.File = slog.LevelDebug, "json", "stderr", ""
-	logger, _, err := newLogger(c, &stdout, &stderr)
+	var stdout bytes.Buffer
+	c.Log.Level, c.Log.Format, c.Log.File = slog.LevelDebug, "json", ""
+	logger, _, err := newLogger(c, &stdout)
 	if err != nil {
 		t.Fatal(err)
 	}
 	logger.Debug("detail")
-	if stdout.Len() != 0 || !strings.Contains(stderr.String(), `"level":"DEBUG","msg":"detail"`) {
-		t.Fatalf("stdout %q, stderr %q", stdout.String(), stderr.String())
+	if !strings.Contains(stdout.String(), `"level":"DEBUG","msg":"detail"`) {
+		t.Fatalf("stdout %q", stdout.String())
 	}
 }

@@ -1,4 +1,4 @@
-# 服务端配置示例；已实现严格加载器。相对路径以本文件所在目录为基准。
+# 服务端配置示例；已实现严格加载器。所有相对路径统一以工作目录为基准。
 server:
   listen: "0.0.0.0"             # 监听地址：主机名或 IP，不含端口；IPv6 直接写 "::"
   port: 8080                    # 监听端口，1-65535
@@ -6,29 +6,29 @@ server:
 auth:
   token: ""                     # 必填；也可用 VVIDEO_AUTH__TOKEN 注入
 
-storage: "../data"              # 数据目录，内含 data.sqlite 与扫描暂存 .scan-tmp/；放本机磁盘
+data: "data"                    # 数据目录，内含 data.sqlite 与扫描暂存 .scan-tmp/；放本机磁盘
 
 media:
-  - path: "/mnt/media"
+  - "/mnt/media1"
 
 ignore:
-  - path: "/mnt/media/@eaDir"
-  - path: "/mnt/media/#recycle"
+  - "/mnt/media1/@eaDir"
+  - "/mnt/media1/#recycle"
 
 scan:
-  cron: "*/30 * * * *"           # 五段式：分 时 日 月 周；按服务端时区，每小时 00/30 分
-  parallel: 2                   # 全局文件属性读取并发，不是整个进程的系统线程上限
-  probe_parallel: 2             # 同时运行的 ffprobe 元信息探测任务数；抽帧要等探测拿到时长
+  cron: "0 */6 * * *"           # 五段式：分 时 日 月 周；按服务端时区，留空关闭定时扫描
+  on_startup: true              # 服务启动时是否立即触发一次扫描
 
-cache:
-  path: "../cache"              # 服务端缩略图目录，与安卓媒体缓存分开
+thumbnail:
+  path: "cache"                 # 服务端缩略图缓存目录，与安卓媒体缓存分开
   max_size: "30GB"              # 服务端缩略图缓存上限，按可用磁盘空间调整
-  parallel: 2                   # 同时运行的抽帧任务数，包含前台和后台任务
-  threads: 2                    # 单个抽帧任务的解码线程数，不是进程总线程上限
-  percent: 10                   # 在视频时长的 10% 位置生成唯一一张封面
+  percent: 10                   # 在视频时长的 10% 位置生成唯一一张封面，范围 [0, 100)
+
+workers:
+  probe: 2                      # 同时运行的 ffprobe 元信息探测进程数（1-32）
+  thumbnail: 2                  # 同时运行的 ffmpeg 抽封面进程数，含前后台任务（1-32）
 
 log:
   level: "info"                 # debug | info | warn | error；debug 额外输出每张封面的耗时
   format: "json"                # json：每行一个 JSON 对象；text：key=value 文本，便于直接阅读
-  output: "stdout"              # stdout | stderr | file；systemd 下用 stdout 即交给 journald
-  # file: "../logs/vvideo.log"  # 仅 output 为 file 时填写且必填；追加写入，不自动轮转
+  file: ""                      # 留空输出到 stdout；填写路径时追加写入文件，不自动轮转

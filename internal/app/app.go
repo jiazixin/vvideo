@@ -78,7 +78,7 @@ func New(ctx context.Context, c config.Config, logger *slog.Logger) (*App, error
 	if err := checkMediaTools(ctx); err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(c.Cache.Path, 0o700); err != nil {
+	if err := os.MkdirAll(c.Thumbnail.Path, 0o700); err != nil {
 		return nil, fmt.Errorf("thumbnail cache: %w", err)
 	}
 	s, err := storage.Open(ctx, c.Database())
@@ -139,7 +139,7 @@ func (a *App) Trigger(force bool) {
 	}
 }
 
-// Start launches background work and schedules an initial scan. Everything
+// Start launches background work and schedules an initial scan when enabled. Everything
 // stops when ctx is cancelled; Shutdown cancels and waits for it.
 func (a *App) Start(ctx context.Context) error {
 	a.lifecycle.Lock()
@@ -166,7 +166,9 @@ func (a *App) Start(ctx context.Context) error {
 	ctx, a.cancel = context.WithCancel(ctx)
 	a.started = true
 	a.wg.Go(func() { a.scanLoop(ctx) })
-	a.Trigger(false)
+	if a.Config.Scan.OnStartup {
+		a.Trigger(false)
+	}
 	a.wg.Go(func() {
 		if err := a.Thumbnails.Reconcile(ctx); err != nil && ctx.Err() == nil {
 			a.logger.Warn("thumbnail_reconcile_failed", "error", err)
@@ -175,10 +177,10 @@ func (a *App) Start(ctx context.Context) error {
 	a.wg.Go(func() { a.groupLoop(ctx) })
 	a.wg.Go(func() { a.sortLoop(ctx) })
 	prober := &probe.Worker{Queue: a.Queue, Parameters: a.Thumbnails.Parameters, Rescan: func() { a.Trigger(false) }}
-	for range a.Config.Scan.ProbeParallel {
+	for range a.Config.Workers.Probe {
 		a.wg.Go(func() { a.Queue.Worker(ctx, "probe", timed(&a.probeNS, prober.Run)) })
 	}
-	for range a.Config.Cache.Parallel {
+	for range a.Config.Workers.Thumbnail {
 		a.wg.Go(func() { a.Queue.Worker(ctx, "thumbnail", timed(&a.thumbnailNS, a.Thumbnails.Run)) })
 	}
 	progress := &thumbnail.Progress{Engine: a.Thumbnails, Logger: a.logger}

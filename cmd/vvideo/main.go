@@ -74,7 +74,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "vvideo: config: %v\n", err)
 		return exitFailure
 	}
-	logger, closeLog, err := newLogger(cfg, stdout, stderr)
+	logger, closeLog, err := newLogger(cfg, stdout)
 	if err != nil {
 		fmt.Fprintf(stderr, "vvideo: log: %v\n", err)
 		return exitFailure

@@ -96,15 +96,15 @@ func (i *Index) Register(ctx context.Context, c config.Config) error {
 		if _, err := tx.ExecContext(ctx, "UPDATE libraries SET active=0"); err != nil {
 			return err
 		}
-		for _, p := range c.Media {
+		for _, root := range c.Media {
 			id := uuid.New().String()
-			if _, err := tx.ExecContext(ctx, "INSERT INTO libraries(id,root,name) VALUES(?,?,?) ON CONFLICT(root) DO UPDATE SET active=1", id, p.Path, filepath.Base(p.Path)); err != nil {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO libraries(id,root,name) VALUES(?,?,?) ON CONFLICT(root) DO UPDATE SET active=1", id, root, filepath.Base(root)); err != nil {
 				return err
 			}
-			if err := tx.QueryRowContext(ctx, "SELECT id FROM libraries WHERE root=?", p.Path).Scan(&id); err != nil {
+			if err := tx.QueryRowContext(ctx, "SELECT id FROM libraries WHERE root=?", root).Scan(&id); err != nil {
 				return err
 			}
-			if _, err := tx.ExecContext(ctx, "INSERT INTO directories(library_id,relative,name) VALUES(?,'.',?) ON CONFLICT(library_id,relative) DO NOTHING", id, filepath.Base(p.Path)); err != nil {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO directories(library_id,relative,name) VALUES(?,'.',?) ON CONFLICT(library_id,relative) DO NOTHING", id, filepath.Base(root)); err != nil {
 				return err
 			}
 		}

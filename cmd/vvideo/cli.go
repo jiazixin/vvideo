@@ -22,9 +22,9 @@ Environment:
   CONFIG_FILE          Configuration file, used when --config is not given
   VVIDEO_<SECTION>__<KEY>
                        Override one setting, e.g. VVIDEO_AUTH__TOKEN or
-                       VVIDEO_CACHE__PATH; takes precedence over the file
+                       VVIDEO_THUMBNAIL__PATH; takes precedence over the file
 
-Relative paths inside the configuration file resolve against its directory.
+Relative paths resolve against the working directory.
 ffmpeg (with libwebp) and ffprobe must be on PATH.
 `
 

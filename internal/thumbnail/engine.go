@@ -31,6 +31,7 @@ import (
 const Encoder = "libwebp"
 
 const (
+	coverDecodeThreads = 1
 	// coverTimeout bounds one FFmpeg run.
 	coverTimeout = 60 * time.Second
 	// maxCoverSize rejects implausibly large FFmpeg output.
@@ -101,7 +102,7 @@ type Engine struct {
 
 // New returns an Engine for the configured cache directory and cover settings.
 func New(c config.Config, q *jobs.Queue) *Engine {
-	return &Engine{Config: c, Queue: q, Parameters: probe.Parameters(c.Cache.Percent), pins: map[string]int{}, deleting: map[string]bool{}}
+	return &Engine{Config: c, Queue: q, Parameters: probe.Parameters(c.Thumbnail.Percent), pins: map[string]int{}, deleting: map[string]bool{}}
 }
 
 // Key is the cache file name stem of item's cover under the current settings.
@@ -128,7 +129,7 @@ func (e *Engine) Open(item library.Entry) (*os.File, func(), error) {
 		}
 		e.mu.Unlock()
 	})
-	f, err := os.Open(filepath.Join(e.Config.Cache.Path, key+".webp"))
+	f, err := os.Open(filepath.Join(e.Config.Thumbnail.Path, key+".webp"))
 	if err != nil {
 		release()
 		return nil, nil, err
@@ -154,7 +155,7 @@ func (e *Engine) Bytes(ctx context.Context) (int64, error) {
 }
 
 // Evict removes least recently used covers until reserve more bytes fit within
-// cache.max_size and the cache filesystem keeps its free-space guard. Pinned
+// thumbnail.max_size and the cache filesystem keeps its free-space guard. Pinned
 // covers are skipped; it fails if nothing else can be removed.
 func (e *Engine) Evict(ctx context.Context, reserve int64) error {
 	type candidate struct {
@@ -163,7 +164,7 @@ func (e *Engine) Evict(ctx context.Context, reserve int64) error {
 	}
 	e.budget.Lock()
 	defer e.budget.Unlock()
-	if err := os.MkdirAll(e.Config.Cache.Path, 0o700); err != nil {
+	if err := os.MkdirAll(e.Config.Thumbnail.Path, 0o700); err != nil {
 		return err
 	}
 	for {
@@ -171,12 +172,12 @@ func (e *Engine) Evict(ctx context.Context, reserve int64) error {
 		if err != nil {
 			return err
 		}
-		total, free, err := mediafs.Space(e.Config.Cache.Path)
+		total, free, err := mediafs.Space(e.Config.Thumbnail.Path)
 		if err != nil {
 			return err
 		}
 		guard := min(total/20, maxFreeSpaceGuard)
-		if n+reserve <= e.Config.Cache.MaxSize && free >= guard+reserve {
+		if n+reserve <= e.Config.Thumbnail.MaxSize && free >= guard+reserve {
 			return nil
 		}
 		rows, err := e.Queue.Store.Query(ctx, "SELECT key,size FROM thumbnails WHERE state='ready' ORDER BY accessed,key LIMIT ?", storage.BatchSize)
@@ -205,12 +206,12 @@ func (e *Engine) Evict(ctx context.Context, reserve int64) error {
 // coverArgs returns the FFmpeg arguments that write item's cover to output,
 // reading the media open as f through the first extra file descriptor.
 func (e *Engine) coverArgs(ctx context.Context, item library.Entry, f *os.File, output string) ([]string, error) {
-	args := []string{"-nostdin", "-hide_banner", "-loglevel", "error", "-threads", strconv.Itoa(e.Config.Cache.Threads)}
+	args := []string{"-nostdin", "-hide_banner", "-loglevel", "error", "-threads", strconv.Itoa(coverDecodeThreads)}
 	filter := coverFilter
 	var grid probe.Grid
 	tiled := false
 	if item.Kind == "video" {
-		seconds := float64(item.DurationMS) / 1000 * e.Config.Cache.Percent / 100
+		seconds := float64(item.DurationMS) / 1000 * e.Config.Thumbnail.Percent / 100
 		args = append(args, "-ss", strconv.FormatFloat(seconds, 'f', 3, 64))
 	} else {
 		// FFmpeg versions differ on applying EXIF/irot rotation to images, so
@@ -250,7 +251,7 @@ func (e *Engine) evictCover(ctx context.Context, key string, size int64) (bool, 
 		delete(e.deleting, key)
 		e.mu.Unlock()
 	}()
-	if err := removeFile(filepath.Join(e.Config.Cache.Path, key+".webp")); err != nil {
+	if err := removeFile(filepath.Join(e.Config.Thumbnail.Path, key+".webp")); err != nil {
 		return false, err
 	}
 	return true, e.forget(ctx, key, size)
@@ -296,7 +297,7 @@ func (e *Engine) run(ctx context.Context, j jobs.Job, start time.Time) error {
 	if item.Kind == "video" && item.DurationMS <= 0 {
 		return e.Queue.Finish(ctx, j, "failed", "unknown_duration")
 	}
-	if err = e.Evict(ctx, int64(e.Config.Cache.Parallel)*coverReserve); err != nil {
+	if err = e.Evict(ctx, int64(e.Config.Workers.Thumbnail)*coverReserve); err != nil {
 		return err
 	}
 	f, validate, err := e.Queue.Index.OpenMedia(ctx, item)
@@ -304,7 +305,7 @@ func (e *Engine) run(ctx context.Context, j jobs.Job, start time.Time) error {
 		return err
 	}
 	defer f.Close()
-	tmp, err := os.CreateTemp(e.Config.Cache.Path, ".frame-*.webp")
+	tmp, err := os.CreateTemp(e.Config.Thumbnail.Path, ".frame-*.webp")
 	if err != nil {
 		return err
 	}
@@ -345,7 +346,7 @@ func (e *Engine) run(ctx context.Context, j jobs.Job, start time.Time) error {
 	}
 	key := e.Key(item)
 	e.budget.Lock()
-	if err = os.Rename(temp, filepath.Join(e.Config.Cache.Path, key+".webp")); err != nil {
+	if err = os.Rename(temp, filepath.Join(e.Config.Thumbnail.Path, key+".webp")); err != nil {
 		e.budget.Unlock()
 		return err
 	}
@@ -375,7 +376,7 @@ func (e *Engine) run(ctx context.Context, j jobs.Job, start time.Time) error {
 		return err
 	})
 	if err != nil {
-		os.Remove(filepath.Join(e.Config.Cache.Path, key+".webp"))
+		os.Remove(filepath.Join(e.Config.Thumbnail.Path, key+".webp"))
 		e.budget.Unlock()
 		return err
 	}

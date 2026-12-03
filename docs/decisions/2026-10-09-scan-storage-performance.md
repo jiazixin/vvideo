@@ -12,7 +12,7 @@
 
 | 编号 | 参考源与定位 | 核实的行为 | VVideo 的采用方式 |
 | --- | --- | --- | --- |
-| REF-01 | `internal/library/refresh.go`：`refreshPageSize`、`readDirectoryMetadata` | 每页 128 项，最多 4 个属性 worker；结果按输入槽位保存；失败和取消也等待已派发 worker 退出 | 采用分页、有界并发和明确回收；worker 数取本项目 `scan.parallel`，不照搬固定 4 |
+| REF-01 | `internal/library/refresh.go`：`refreshPageSize`、`readDirectoryMetadata` | 每页 128 项，最多 4 个属性 worker；结果按输入槽位保存；失败和取消也等待已派发 worker 退出 | 采用分页、有界并发和明确回收；工作者上限按[当前实施规则](../IMPLEMENTATION.md)执行 |
 | REF-02 | `internal/library/directory-scan.go`：`collectScanMetadata`、`scanPinnedDirectoryEntry` | 文件属性在写事务外采集；用固定目录描述符和不跟随符号链接的属性读取，避免路径切换后读到别处 | 遍历、stat、工具执行全部在正式库写事务及共享锁外；Linux 文件身份复核单独实现 |
 | REF-03 | 同文件：`newScanStage`、`DirectoryScanner` | 磁盘暂存 SQLite 保存 baseline、snapshot、verification；一个扫描器复用暂存库，避免每目录建库 | 采用本机磁盘暂存与流式比较；不用全库 Go map；一轮复用，失败清理、重启可丢弃 |
 | REF-04 | 同文件：`buildScanGeneration`、`writeScanGenerationPage`、`publishDirectoryScan` | 双遍观测后分页构建新目录代；无变化不重建；核对基线后事务发布；失败保留旧目录代 | 采用“先构建、后发布”；新增、变更、缺失分开处理，缺失还须满足 VVideo 的两轮健康确认 |
@@ -51,7 +51,7 @@
 
 采用 SQLite 本地存储、单写多读、有界扫描、事务批处理、索引游标、目录代发布和失败保留旧索引。扫描发现与昂贵媒体探测拆开；真正不变的文件不重新探测、不重新抽帧、不逐条更新时间。
 
-首版先用 128 项内部批次，以 `scan.parallel` 控制全局文件属性并发。这些是起点，不能保证任意 NAS 最优。后台在批次边界让步给原画播放，接受连续播放时建库推迟（2026-10-20 用户改为播放期间不暂停，见[当前设计](../DESIGN.md)）。完整文件遍历仍有 O(文件数) 的文件系统工作；临时快照及目录代构建有本机磁盘成本。
+首版先用 128 项内部批次，全局文件属性并发按当时方案由配置控制，当前实现固定为 4。这些是起点，不能保证任意 NAS 最优。后台在批次边界让步给原画播放，接受连续播放时建库推迟（2026-10-20 用户改为播放期间不暂停，见[当前设计](../DESIGN.md)）。完整文件遍历仍有 O(文件数) 的文件系统工作；临时快照及目录代构建有本机磁盘成本。
 
 实现或压测证明上述选择不足时，先记录具体查询、阶段耗时和资源争用，再修改设计。不得只因文件总量大就增加 Redis、多个 SQLite writer 或改成 MySQL。
 

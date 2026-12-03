@@ -146,9 +146,9 @@ Environment:
   CONFIG_FILE          Configuration file, used when --config is not given
   VVIDEO_<SECTION>__<KEY>
                        Override one setting, e.g. VVIDEO_AUTH__TOKEN or
-                       VVIDEO_CACHE__PATH; takes precedence over the file
+                       VVIDEO_THUMBNAIL__PATH; takes precedence over the file
 
-Relative paths inside the configuration file resolve against its directory.
+Relative paths resolve against the working directory.
 ffmpeg (with libwebp) and ffprobe must be on PATH.
 ```
 
@@ -171,31 +171,31 @@ Build variants, device tests and performance measurement are described in [andro
 
 ## Configuration
 
-[configs/config.example.yaml](configs/config.example.yaml) lists every supported field. Only `auth.token` and at least one `media[].path` are required; everything else has a default. Configuration is read once at startup, so changes need a restart.
+[configs/config.example.yaml](configs/config.example.yaml) lists every supported field. Only `auth.token` and a nonempty `media` list are required; everything else has a default. Configuration is read once at startup, so changes need a restart.
 
 **Choosing the file.** `-c`/`--config` (also `--config=<file>`; naming different files is a command-line error) takes precedence over `CONFIG_FILE`, which takes precedence over `configs/config.local.yaml` in the working directory. Relative selections resolve against the working directory. A `CONFIG_FILE` that is set but empty or blank fails with `CONFIG_FILE is set but empty` (exit status 1). An explicitly selected file that is empty, missing, unreadable or invalid is an error; only the implicit default may be absent, in which case environment variables must supply the required settings.
 
-**Precedence and environment variables.** `VVIDEO_*` environment variables override the YAML file, which overrides the defaults. A variable name is `VVIDEO_` plus the uppercase field path with `__` between levels, for example `VVIDEO_AUTH__TOKEN` or `VVIDEO_CACHE__PATH`. `VVIDEO_MEDIA` and `VVIDEO_IGNORE` replace the whole list with a JSON array of `{"path": "..."}` objects. Unknown or legacy fields, duplicate keys, YAML aliases and tags, wrong types and empty required values are rejected, as are `VVIDEO_*` variables that match no field (including names in the wrong case). There is no `.env` loading and no variable interpolation in YAML.
+**Precedence and environment variables.** `VVIDEO_*` environment variables override the YAML file, which overrides the defaults. A variable name is `VVIDEO_` plus the uppercase field path with `__` between levels, for example `VVIDEO_AUTH__TOKEN` or `VVIDEO_THUMBNAIL__PATH`. `VVIDEO_MEDIA` and `VVIDEO_IGNORE` replace the whole list with a JSON string array such as `["/mnt/media1"]`. Unknown or legacy fields, duplicate keys, YAML aliases and tags, wrong types and empty required values are rejected, as are `VVIDEO_*` variables that match no field (including names in the wrong case). There is no `.env` loading and no variable interpolation in YAML.
 
 | Setting | Meaning | Default |
 | --- | --- | --- |
 | `server.listen` | Host name or IP address without a port; write IPv6 as `::` | `0.0.0.0` |
 | `server.port` | TCP port, 1–65535 | `8080` |
 | `auth.token` | Bearer token clients must send: 1–4096 visible ASCII characters, no spaces | required |
-| `storage` | Data directory holding `data.sqlite` and the `.scan-tmp/` staging area | `data` |
-| `media[].path` | Media roots; they must not overlap | required |
-| `ignore[].path` | Exact files or directory subtrees inside a media root, not globs | none |
-| `scan.cron` | Five-field cron with optional `CRON_TZ=`; empty disables periodic scans (the startup scan still runs) | `*/30 * * * *` |
-| `scan.parallel` | Concurrent file attribute reads during a scan | `2` |
-| `scan.probe_parallel` | Concurrent `ffprobe` jobs | `2` |
-| `cache.path` | Cover cache directory | `cache` |
-| `cache.max_size` | Cover cache budget, with unit `MB`, `GB`, `MiB` or `GiB` | `30GB` |
-| `cache.parallel` / `cache.threads` | Concurrent cover jobs, and decode threads per job | `2` / `2` |
-| `cache.percent` | Position of the cover frame as a percentage of the duration, in `[0, 100)` | `10` |
+| `data` | Data directory holding `data.sqlite` and the `.scan-tmp/` staging area | `data` |
+| `media` | Media roots; they must not overlap | required |
+| `ignore` | Exact files or directory subtrees inside a media root, not globs | none |
+| `scan.cron` | Five-field cron with optional `CRON_TZ=`; empty disables periodic scans (manual scans remain available) | `0 */6 * * *` |
+| `scan.on_startup` | Scan once at startup; use a YAML boolean or the exact environment value `true` or `false` | `true` |
+| `workers.probe` | Concurrent `ffprobe` jobs | `2` |
+| `thumbnail.path` | Cover cache directory | `cache` |
+| `thumbnail.max_size` | Cover cache budget, with unit `MB`, `GB`, `MiB` or `GiB` | `30GB` |
+| `workers.thumbnail` | Concurrent FFmpeg cover jobs, shared by foreground and background requests | `2` |
+| `thumbnail.percent` | Position of the cover frame as a percentage of the duration, in `[0, 100)` | `10` |
 | `log.level` / `log.format` | `debug`, `info`, `warn` or `error` / `json` or `text` | `info` / `json` |
-| `log.output` / `log.file` | `stdout`, `stderr` or `file`; `log.file` is required for, and only accepted with, `file` | `stdout` |
+| `log.file` | Empty writes to stdout; a file path selects append-only logging. Whitespace alone is invalid. | `""` |
 
-Paths in the YAML file resolve against the file's directory; paths from environment variables and defaults resolve against the working directory. Writable directories (`storage`, `cache.path`, `log.file`) must stay outside the media roots. Concurrency values accept 1–1024; they bound VVideo's own workers, not the process's thread count. Log files are appended to and never rotated, so use logrotate with `copytruncate`. While covers are being generated, a `thumbnail_progress` event every five minutes reports progress, throughput and an ETA; an idle queue logs nothing.
+All relative paths resolve against the working directory, including paths in YAML. When upgrading, check that each path still points to the intended directory. The data and thumbnail directories must be disjoint. Both directories and any log file must stay outside the media roots. Each worker setting accepts integers from 1 to 32. Scans use up to four concurrent file attribute reads, and each cover job uses one decode thread. Log files are appended to and never rotated, so use logrotate with `copytruncate`. While covers are being generated, a `thumbnail_progress` event every five minutes reports progress, throughput and an ETA; an idle queue logs nothing.
 
 Libraries keep their IDs across restarts and reordering. Changing a root's path creates a new library, and removing a root stops managing it without touching the files. Timeouts, retry limits, page sizes and other resource policies are built in; see the [design](docs/DESIGN.md) and the [HTTP API](docs/API.md).
 
@@ -204,10 +204,10 @@ Libraries keep their IDs across restarts and reordering. Changing a root's path 
 [deploy/vvideo.service](deploy/vvideo.service) is a hardened systemd unit for a binary in `/opt/vvideo` running as a `vvideo` service account. Before installing it:
 
 1. Create the account and the writable `/opt/vvideo/data` and `/opt/vvideo/cache` directories, and install the binary and `configs/config.local.yaml`.
-2. Adjust paths and the account to your system. The unit only allows writes to `data/` and `cache/`; with `log.output: file`, add the log directory to `ReadWritePaths` (or keep the default stdout, which goes to journald). Keep read access to the media mounts.
+2. Adjust paths and the account to your system. The unit only allows writes to `data/` and `cache/`; when `log.file` is set, add the log directory to `ReadWritePaths` (or keep the default stdout, which goes to journald). Keep read access to the media mounts.
 3. Install it as `/etc/systemd/system/vvideo.service`, then run `systemctl daemon-reload` and `systemctl enable --now vvideo`.
 
-Mount media read-only where possible. The service writes only its data directory and cover cache, and a lock file stops a second process from opening the same database.
+Mount media read-only where possible. The service writes its data directory, cover cache and any configured log file. A lock prevents a second process from opening the same database.
 
 **Backups and state.** Back up the private configuration and a consistent snapshot of `data/data.sqlite` (stop the service, or use SQLite's online backup). The cover cache and scan staging area can be rebuilt. Before the first stable release there are no schema migrations: if a new build reports a schema version mismatch, stop the service, delete the data directory and let it reindex. Media files are never affected.
 

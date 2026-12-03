@@ -26,16 +26,20 @@ import (
 
 // maxWalkDepth bounds the directory stack; deeper branches fail the scan of
 // their root and keep the previous index.
-const maxWalkDepth = 1024
+const (
+	maxWalkDepth        = 1024
+	defaultStatParallel = 4
+)
 
 // Scanner walks media roots and publishes per-directory index generations.
 // Only one Run is active at a time.
 type Scanner struct {
-	Config  config.Config
-	Index   *library.Index
-	Logger  *slog.Logger // nil discards
-	Metrics Metrics
-	running atomic.Bool
+	Config       config.Config
+	Index        *library.Index
+	Logger       *slog.Logger // nil discards
+	Metrics      Metrics
+	running      atomic.Bool
+	statParallel int // positive values override the built-in limit in tests
 	// now, onStep and stat are test seams; nil selects the real clock, no
 	// faults and mediafs.StatAt.
 	now    func() time.Time
@@ -57,7 +61,7 @@ func (s *Scanner) Run(ctx context.Context, force bool) error {
 	if s.stat == nil {
 		s.stat = mediafs.StatAt
 	}
-	stage, err := newStage(ctx, s.Config.Storage)
+	stage, err := newStage(ctx, s.Config.Data)
 	if err != nil {
 		return err
 	}
@@ -413,6 +417,10 @@ func (s *Scanner) fault(step string) error {
 // entries, stats the indexable ones with bounded parallelism and stages them.
 func (s *Scanner) observe(ctx context.Context, observation observationPass) error {
 	st, root, d, file, pass, original := observation.stage, observation.root, observation.directory, observation.file, observation.pass, observation.original
+	parallel := s.statParallel
+	if parallel <= 0 {
+		parallel = defaultStatParallel
+	}
 	for {
 		if err := root.ValidateDirectory(d.Relative, original); err != nil {
 			return err
@@ -431,7 +439,7 @@ func (s *Scanner) observe(ctx context.Context, observation observationPass) erro
 			selected = append(selected, e)
 		}
 		start = time.Now()
-		attrs, err := collectAttributes(ctx, selected, collectOptions{parallel: s.Config.Scan.Parallel, stat: func(name string) (Attributes, error) {
+		attrs, err := collectAttributes(ctx, selected, collectOptions{parallel: parallel, stat: func(name string) (Attributes, error) {
 			info, err := s.stat(file, name)
 			if err != nil {
 				return Attributes{}, err

@@ -88,3 +88,11 @@ func TestConfigPath(t *testing.T) {
 		})
 	}
 }
+
+func TestUsageDescribesConfiguration(t *testing.T) {
+	for _, want := range []string{"VVIDEO_THUMBNAIL__PATH", "Relative paths resolve against the working directory."} {
+		if !strings.Contains(usage, want) {
+			t.Errorf("help is missing %q", want)
+		}
+	}
+}

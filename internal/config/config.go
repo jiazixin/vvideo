@@ -25,20 +25,14 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// DatabaseFile is the SQLite file name inside the storage directory.
+// DatabaseFile is the SQLite file name inside the data directory.
 const DatabaseFile = "data.sqlite"
 
 const (
 	maxTokenLength = 4096
 	maxFileSize    = 1 << 20
-	maxWorkers     = 1024
-	maxDepth       = 8
+	maxWorkers     = 32
 )
-
-// Path is one entry of the media or ignore list.
-type Path struct {
-	Path string `yaml:"path" json:"path"`
-}
 
 // Config is the validated service configuration. Paths are absolute and
 // symlink-resolved.
@@ -48,26 +42,23 @@ type Config struct {
 		Port   int
 	}
 	Auth struct{ TokenDigest [sha256.Size]byte }
-	// Storage is the directory holding DatabaseFile and the scan staging area.
-	Storage       string
-	Media, Ignore []Path
+	// Data is the directory holding DatabaseFile and the scan staging area.
+	Data          string
+	Media, Ignore []string
 	Scan          struct {
-		Cron string
-		// Parallel bounds file attribute reads; ProbeParallel bounds ffprobe jobs.
-		Parallel, ProbeParallel int
+		Cron      string
+		OnStartup bool
 	}
-	Cache struct {
-		Path              string
-		MaxSize           int64
-		Parallel, Threads int
-		Percent           float64
+	Thumbnail struct {
+		Path    string
+		MaxSize int64
+		Percent float64
 	}
-	Log struct {
-		Level slog.Level
-		// Format is "json" or "text"; Output is "stdout", "stderr" or "file".
-		Format, Output string
-		// File is the log file when Output is "file", otherwise empty.
-		File string
+	Workers struct{ Probe, Thumbnail int }
+	Log     struct {
+		Level  slog.Level
+		Format string
+		File   string // empty selects stdout
 	}
 }
 
@@ -76,7 +67,7 @@ type Config struct {
 type Source struct {
 	Path      string                      // selected file; empty when only defaults and variables apply
 	Explicit  bool                        // chosen by --config or CONFIG_FILE
-	WorkDir   string                      // base for a relative Path and for paths from defaults or variables
+	WorkDir   string                      // base for all relative paths
 	LookupEnv func(string) (string, bool) // os.LookupEnv in production; nil means no variables
 	// Environ lists the environment as KEY=value entries (os.Environ() in
 	// production). Only the names are used, to reject VVIDEO_* variables that
@@ -89,49 +80,47 @@ type fieldKind int
 const (
 	stringField fieldKind = iota
 	intField
+	boolField
 	numberField
 	pathListField
 )
 
 var fields = map[string]fieldKind{
-	"server.listen":       stringField,
-	"server.port":         intField,
-	"auth.token":          stringField,
-	"storage":             stringField,
-	"media":               pathListField,
-	"ignore":              pathListField,
-	"scan.cron":           stringField,
-	"scan.parallel":       intField,
-	"scan.probe_parallel": intField,
-	"cache.path":          stringField,
-	"cache.max_size":      stringField,
-	"cache.parallel":      intField,
-	"cache.threads":       intField,
-	"cache.percent":       numberField,
-	"log.level":           stringField,
-	"log.format":          stringField,
-	"log.output":          stringField,
-	"log.file":            stringField,
+	"server.listen":      stringField,
+	"server.port":        intField,
+	"auth.token":         stringField,
+	"data":               stringField,
+	"media":              pathListField,
+	"ignore":             pathListField,
+	"scan.cron":          stringField,
+	"scan.on_startup":    boolField,
+	"thumbnail.path":     stringField,
+	"thumbnail.max_size": stringField,
+	"thumbnail.percent":  numberField,
+	"workers.probe":      intField,
+	"workers.thumbnail":  intField,
+	"log.level":          stringField,
+	"log.format":         stringField,
+	"log.file":           stringField,
 }
 
-var sections = []string{"server", "auth", "scan", "cache", "log"}
+var sections = []string{"server", "auth", "scan", "thumbnail", "workers", "log"}
 
 var defaults = map[string]string{
-	"server.listen":       "0.0.0.0",
-	"server.port":         "8080",
-	"storage":             "data",
-	"ignore":              "[]",
-	"scan.cron":           "*/30 * * * *",
-	"scan.parallel":       "2",
-	"scan.probe_parallel": "2",
-	"cache.path":          "cache",
-	"cache.max_size":      "30GB",
-	"cache.parallel":      "2",
-	"cache.threads":       "2",
-	"cache.percent":       "10",
-	"log.level":           "info",
-	"log.format":          "json",
-	"log.output":          "stdout",
+	"server.listen":      "0.0.0.0",
+	"server.port":        "8080",
+	"data":               "data",
+	"ignore":             "[]",
+	"scan.cron":          "0 */6 * * *",
+	"scan.on_startup":    "true",
+	"thumbnail.path":     "cache",
+	"thumbnail.max_size": "30GB",
+	"thumbnail.percent":  "10",
+	"workers.probe":      "2",
+	"workers.thumbnail":  "2",
+	"log.level":          "info",
+	"log.format":         "json",
+	"log.file":           "",
 }
 
 var logLevels = map[string]slog.Level{"debug": slog.LevelDebug, "info": slog.LevelInfo, "warn": slog.LevelWarn, "error": slog.LevelError}
@@ -153,13 +142,8 @@ func invalid(field, message string) error {
 	return &fieldError{field: field, err: errors.New(message)}
 }
 
-// settings holds raw values by dotted field name. bases records the directory
-// that relative paths in each value resolve against; absent means the working
-// directory.
-type settings struct {
-	values map[string]string
-	bases  map[string]string
-}
+// settings holds raw values by dotted field name.
+type settings map[string]string
 
 // Load applies defaults, then the selected YAML file, then VVIDEO_* variables,
 // and validates the result. An explicit file must exist; a missing implicit
@@ -171,7 +155,7 @@ func Load(src Source) (Config, error) {
 	if err != nil {
 		return Config{}, fmt.Errorf("resolve working directory: %w", err)
 	}
-	s := settings{values: maps.Clone(defaults), bases: map[string]string{}}
+	s := settings(maps.Clone(defaults))
 	file, loaded := src.Path, false
 	if file != "" || src.Explicit {
 		if strings.TrimSpace(file) == "" {
@@ -184,7 +168,7 @@ func Load(src Source) (Config, error) {
 			return Config{}, err
 		}
 	}
-	if err = s.applyEnvironment(src, cwd); err != nil {
+	if err = s.applyEnvironment(src); err != nil {
 		return Config{}, err
 	}
 	c, err := s.decode(cwd)
@@ -204,7 +188,7 @@ func Load(src Source) (Config, error) {
 	return c, nil
 }
 
-func (s *settings) readFile(path string, explicit bool) (bool, error) {
+func (s settings) readFile(path string, explicit bool) (bool, error) {
 	f, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) && !explicit {
 		return false, nil
@@ -220,18 +204,22 @@ func (s *settings) readFile(path string, explicit bool) (bool, error) {
 	if len(data) > maxFileSize {
 		return false, fmt.Errorf("%s: file exceeds 1 MiB", path)
 	}
-	if err = s.readYAML(data, filepath.Dir(path)); err != nil {
+	if err = s.readYAML(data); err != nil {
 		return false, fmt.Errorf("%s: %w", path, err)
 	}
 	return true, nil
 }
 
-func (s *settings) readYAML(data []byte, base string) error {
+func (s settings) readYAML(data []byte) error {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	var doc yaml.Node
 	if err := dec.Decode(&doc); err != nil {
 		if errors.Is(err, io.EOF) {
 			return errors.New("file is empty")
+		}
+		// yaml includes the anchor name in this parse error, even in auth.token.
+		if strings.HasPrefix(err.Error(), "yaml: unknown anchor '") {
+			return errors.New("YAML aliases are not allowed")
 		}
 		return err
 	}
@@ -242,24 +230,18 @@ func (s *settings) readYAML(data []byte, base string) error {
 	if len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
 		return errors.New("top level must be a mapping")
 	}
-	return s.readMap(doc.Content[0], mappingLocation{base: base})
+	return s.readMap(doc.Content[0], "")
 }
 
-type mappingLocation struct {
-	prefix, base string
-	depth        int
-}
-
-func (s *settings) readMap(n *yaml.Node, location mappingLocation) error {
-	prefix, base, depth := location.prefix, location.base, location.depth
-	if depth > maxDepth || n.Kind != yaml.MappingNode || n.Tag != "!!map" {
+func (s settings) readMap(n *yaml.Node, prefix string) error {
+	if n.Kind != yaml.MappingNode || n.Tag != "!!map" || n.Anchor != "" || n.Style&yaml.TaggedStyle != 0 {
 		name := cmp.Or(prefix, "top level")
 		return fmt.Errorf("line %d: %s: must be a mapping", n.Line, name)
 	}
 	seen := map[string]bool{}
 	for i := 0; i < len(n.Content); i += 2 {
 		k, v := n.Content[i], n.Content[i+1]
-		if k.Tag != "!!str" || k.Value == "<<" {
+		if k.Kind != yaml.ScalarNode || k.Tag != "!!str" || k.Anchor != "" || k.Style&yaml.TaggedStyle != 0 || k.Value == "<<" {
 			return fmt.Errorf("line %d: invalid key", k.Line)
 		}
 		if seen[k.Value] {
@@ -270,13 +252,13 @@ func (s *settings) readMap(n *yaml.Node, location mappingLocation) error {
 		if prefix != "" {
 			name = prefix + "." + name
 		}
-		if v.Kind == yaml.AliasNode || v.Anchor != "" {
-			return fmt.Errorf("line %d: %s: aliases and anchors are not allowed", v.Line, name)
+		if v.Kind == yaml.AliasNode || v.Anchor != "" || v.Style&yaml.TaggedStyle != 0 {
+			return fmt.Errorf("line %d: %s: aliases, anchors and explicit tags are not allowed", v.Line, name)
 		}
 		kind, ok := fields[name]
-		if !ok {
+		if !ok || strings.Contains(k.Value, ".") {
 			if prefix == "" && slices.Contains(sections, name) {
-				if err := s.readMap(v, mappingLocation{prefix: name, base: base, depth: depth + 1}); err != nil {
+				if err := s.readMap(v, name); err != nil {
 					return err
 				}
 				continue
@@ -287,8 +269,7 @@ func (s *settings) readMap(n *yaml.Node, location mappingLocation) error {
 		if err != nil {
 			return err
 		}
-		s.values[name] = value
-		s.bases[name] = base
+		s[name] = value
 	}
 	return nil
 }
@@ -299,19 +280,22 @@ func scalar(name string, kind fieldKind, v *yaml.Node) (string, error) {
 	switch kind {
 	case pathListField:
 		if v.Kind != yaml.SequenceNode || v.Tag != "!!seq" {
-			return "", fmt.Errorf("line %d: %s: must be a list of {path: ...} objects", v.Line, name)
+			return "", fmt.Errorf("line %d: %s: must be a list of strings", v.Line, name)
 		}
-		paths := []Path{}
-		for _, o := range v.Content {
-			if o.Kind != yaml.MappingNode || o.Tag != "!!map" || o.Anchor != "" || len(o.Content) != 2 ||
-				o.Content[0].Value != "path" || o.Content[0].Tag != "!!str" ||
-				o.Content[1].Kind != yaml.ScalarNode || o.Content[1].Tag != "!!str" {
-				return "", fmt.Errorf("line %d: %s: entries must be {path: <string>}", o.Line, name)
+		paths := make([]string, len(v.Content))
+		for i, item := range v.Content {
+			if item.Kind != yaml.ScalarNode || item.Tag != "!!str" || item.Anchor != "" || item.Style&yaml.TaggedStyle != 0 {
+				return "", fmt.Errorf("line %d: %s[%d]: must be an untagged string without an anchor", item.Line, name, i)
 			}
-			paths = append(paths, Path{Path: o.Content[1].Value})
+			paths[i] = item.Value
 		}
 		b, err := json.Marshal(paths)
 		return string(b), err
+	case boolField:
+		if v.Kind != yaml.ScalarNode || v.Tag != "!!bool" {
+			return "", fmt.Errorf("line %d: %s: must be a boolean", v.Line, name)
+		}
+		return strings.ToLower(v.Value), nil
 	case intField:
 		if v.Kind != yaml.ScalarNode || v.Tag != "!!int" {
 			return "", fmt.Errorf("line %d: %s: must be an integer", v.Line, name)
@@ -328,12 +312,12 @@ func scalar(name string, kind fieldKind, v *yaml.Node) (string, error) {
 	return v.Value, nil
 }
 
-// envName is the variable that overrides field, e.g. VVIDEO_SCAN__PROBE_PARALLEL.
+// envName is the variable that overrides field, e.g. VVIDEO_WORKERS__PROBE.
 func envName(field string) string {
 	return "VVIDEO_" + strings.ToUpper(strings.ReplaceAll(field, ".", "__"))
 }
 
-func (s *settings) applyEnvironment(src Source, cwd string) error {
+func (s settings) applyEnvironment(src Source) error {
 	for _, entry := range src.Environ {
 		k, _, _ := strings.Cut(entry, "=")
 		rest, ok := strings.CutPrefix(k, "VVIDEO_")
@@ -350,27 +334,22 @@ func (s *settings) applyEnvironment(src Source, cwd string) error {
 	}
 	for name := range fields {
 		if v, ok := src.LookupEnv(envName(name)); ok {
-			s.values[name] = v
-			s.bases[name] = cwd
+			s[name] = v
 		}
 	}
 	return nil
 }
 
-func (s *settings) base(name, cwd string) string {
-	if b := s.bases[name]; b != "" {
-		return b
-	}
-	return cwd
+func (s settings) path(name, cwd string) (string, error) {
+	return resolvePath(name, s[name], cwd)
 }
 
-func (s *settings) path(name, cwd string) (string, error) {
-	v := s.values[name]
+func resolvePath(name, v, cwd string) (string, error) {
 	if strings.TrimSpace(v) == "" {
 		return "", invalid(name, "must not be empty")
 	}
 	if !filepath.IsAbs(v) {
-		v = filepath.Join(s.base(name, cwd), v)
+		v = filepath.Join(cwd, v)
 	}
 	p, err := Canonical(v)
 	if err != nil {
@@ -380,29 +359,27 @@ func (s *settings) path(name, cwd string) (string, error) {
 }
 
 // pathList decodes a path list; an unset list without a default is empty.
-func (s *settings) pathList(name, cwd string) ([]Path, error) {
-	raw, ok := s.values[name]
+func (s settings) pathList(name, cwd string) ([]string, error) {
+	raw, ok := s[name]
 	if !ok {
 		return nil, nil
 	}
-	var list []Path
-	if !strings.HasPrefix(strings.TrimSpace(raw), "[") || json.Unmarshal([]byte(raw), &list, json.RejectUnknownMembers(true)) != nil {
-		return nil, invalid(name, `must be a JSON array of {"path": ...} objects`)
+	var list []string
+	if !strings.HasPrefix(strings.TrimSpace(raw), "[") {
+		return nil, invalid(name, "must be a JSON array of strings")
 	}
-	for i := range list {
-		field := fmt.Sprintf("%s[%d].path", name, i)
-		p := list[i].Path
-		if strings.TrimSpace(p) == "" {
-			return nil, invalid(field, "must not be empty")
+	if err := json.Unmarshal([]byte(raw), &list); err != nil {
+		if e, ok := errors.AsType[*json.SemanticError](err); ok && e.JSONPointer != "" {
+			return nil, invalid(fmt.Sprintf("%s[%s]", name, e.JSONPointer.LastToken()), "must be a string")
 		}
-		if !filepath.IsAbs(p) {
-			p = filepath.Join(s.base(name, cwd), p)
-		}
-		resolved, err := Canonical(p)
+		return nil, invalid(name, "must be a JSON array of strings")
+	}
+	for i, path := range list {
+		resolved, err := resolvePath(fmt.Sprintf("%s[%d]", name, i), path, cwd)
 		if err != nil {
-			return nil, &fieldError{field: field, err: err}
+			return nil, err
 		}
-		list[i].Path = resolved
+		list[i] = resolved
 	}
 	return list, nil
 }
@@ -417,15 +394,13 @@ type workerField struct {
 // workers lists the worker-count settings of c.
 func workers(c *Config) []workerField {
 	return []workerField{
-		{"scan.parallel", &c.Scan.Parallel},
-		{"scan.probe_parallel", &c.Scan.ProbeParallel},
-		{"cache.parallel", &c.Cache.Parallel},
-		{"cache.threads", &c.Cache.Threads},
+		{"workers.probe", &c.Workers.Probe},
+		{"workers.thumbnail", &c.Workers.Thumbnail},
 	}
 }
 
-func (s *settings) worker(name string) (int, error) {
-	n, err := strconv.Atoi(s.values[name])
+func (s settings) worker(name string) (int, error) {
+	n, err := strconv.Atoi(s[name])
 	if err != nil {
 		return 0, invalid(name, workerRange)
 	}
@@ -435,23 +410,23 @@ func (s *settings) worker(name string) (int, error) {
 // decode converts the raw settings into a Config: numbers are parsed and paths
 // made absolute and symlink-resolved. Range and consistency checks are left to
 // Validate.
-func (s *settings) decode(cwd string) (Config, error) {
+func (s settings) decode(cwd string) (Config, error) {
 	var c Config
 	var err error
-	c.Server.Listen = s.values["server.listen"]
-	if c.Server.Port, err = strconv.Atoi(s.values["server.port"]); err != nil {
+	c.Server.Listen = s["server.listen"]
+	if c.Server.Port, err = strconv.Atoi(s["server.port"]); err != nil {
 		return Config{}, invalid("server.port", "must be an integer between 1 and 65535")
 	}
-	if token := s.values["auth.token"]; strings.TrimSpace(token) != "" {
+	if token := s["auth.token"]; strings.TrimSpace(token) != "" {
 		if len(token) > maxTokenLength || strings.ContainsFunc(token, func(r rune) bool { return r < '!' || r > '~' }) {
 			return Config{}, invalid("auth.token", "must contain 1 to 4096 visible ASCII characters without whitespace")
 		}
 		c.Auth.TokenDigest = sha256.Sum256([]byte(token))
 	}
-	if c.Storage, err = s.path("storage", cwd); err != nil {
+	if c.Data, err = s.path("data", cwd); err != nil {
 		return Config{}, err
 	}
-	if c.Cache.Path, err = s.path("cache.path", cwd); err != nil {
+	if c.Thumbnail.Path, err = s.path("thumbnail.path", cwd); err != nil {
 		return Config{}, err
 	}
 	for _, w := range workers(&c) {
@@ -459,29 +434,31 @@ func (s *settings) decode(cwd string) (Config, error) {
 			return Config{}, err
 		}
 	}
-	if c.Cache.Percent, err = strconv.ParseFloat(s.values["cache.percent"], 64); err != nil {
-		return Config{}, invalid("cache.percent", "must be a number in [0, 100)")
+	if c.Thumbnail.Percent, err = strconv.ParseFloat(s["thumbnail.percent"], 64); err != nil {
+		return Config{}, invalid("thumbnail.percent", "must be a number in [0, 100)")
 	}
-	if c.Cache.MaxSize, err = ParseSize(s.values["cache.max_size"]); err != nil {
+	if c.Thumbnail.MaxSize, err = ParseSize(s["thumbnail.max_size"]); err != nil {
 		return Config{}, err
 	}
-	c.Scan.Cron = s.values["scan.cron"]
+	c.Scan.Cron = s["scan.cron"]
+	startup := s["scan.on_startup"]
+	if startup != "true" && startup != "false" {
+		return Config{}, invalid("scan.on_startup", "must be true or false")
+	}
+	c.Scan.OnStartup = startup == "true"
 	if c.Media, err = s.pathList("media", cwd); err != nil {
 		return Config{}, err
 	}
 	if c.Ignore, err = s.pathList("ignore", cwd); err != nil {
 		return Config{}, err
 	}
-	level, ok := logLevels[s.values["log.level"]]
+	level, ok := logLevels[s["log.level"]]
 	if !ok {
 		return Config{}, invalid("log.level", "must be debug, info, warn or error")
 	}
 	c.Log.Level = level
-	c.Log.Format = s.values["log.format"]
-	c.Log.Output = s.values["log.output"]
-	// The file is resolved only when it is used; otherwise Validate rejects it.
-	c.Log.File = s.values["log.file"]
-	if c.Log.Output == "file" && strings.TrimSpace(c.Log.File) != "" {
+	c.Log.Format = s["log.format"]
+	if s["log.file"] != "" {
 		if c.Log.File, err = s.path("log.file", cwd); err != nil {
 			return Config{}, err
 		}
@@ -501,25 +478,25 @@ func (c Config) Validate() error {
 	if c.Auth.TokenDigest == [sha256.Size]byte{} {
 		return &fieldError{field: "auth.token", err: errRequired}
 	}
-	if !filepath.IsAbs(c.Storage) {
-		return invalid("storage", "must be an absolute path")
+	if !filepath.IsAbs(c.Data) {
+		return invalid("data", "must be an absolute path")
 	}
-	if !filepath.IsAbs(c.Cache.Path) {
-		return invalid("cache.path", "must be an absolute path")
+	if !filepath.IsAbs(c.Thumbnail.Path) {
+		return invalid("thumbnail.path", "must be an absolute path")
 	}
-	if info, err := os.Stat(c.Storage); err == nil && !info.IsDir() {
-		return &fieldError{field: "storage", err: fmt.Errorf("%s must be a directory; the database is %s inside it", c.Storage, DatabaseFile)}
+	if info, err := os.Stat(c.Data); err == nil && !info.IsDir() {
+		return &fieldError{field: "data", err: fmt.Errorf("%s must be a directory; the database is %s inside it", c.Data, DatabaseFile)}
 	}
 	for _, w := range workers(&c) {
 		if *w.n <= 0 || *w.n > maxWorkers {
 			return invalid(w.name, workerRange)
 		}
 	}
-	if p := c.Cache.Percent; math.IsNaN(p) || math.IsInf(p, 0) || p < 0 || p >= 100 {
-		return invalid("cache.percent", "must be a number in [0, 100)")
+	if p := c.Thumbnail.Percent; math.IsNaN(p) || math.IsInf(p, 0) || p < 0 || p >= 100 {
+		return invalid("thumbnail.percent", "must be a number in [0, 100)")
 	}
-	if c.Cache.MaxSize < 1 {
-		return invalid("cache.max_size", "must be positive")
+	if c.Thumbnail.MaxSize < 1 {
+		return invalid("thumbnail.max_size", "must be positive")
 	}
 	if c.Scan.Cron != "" {
 		if _, err := ParseCron(c.Scan.Cron); err != nil {
@@ -539,20 +516,13 @@ func (c Config) validateLog() error {
 	if c.Log.Format != "json" && c.Log.Format != "text" {
 		return invalid("log.format", "must be json or text")
 	}
-	switch c.Log.Output {
-	case "stdout", "stderr":
-		if c.Log.File != "" {
-			return invalid("log.file", "only used when log.output is file, not "+c.Log.Output)
-		}
-	case "file":
-		if strings.TrimSpace(c.Log.File) == "" {
-			return invalid("log.file", "must be set when log.output is file")
+	if c.Log.File != "" {
+		if !filepath.IsAbs(c.Log.File) {
+			return invalid("log.file", "must be an absolute path")
 		}
 		if info, err := os.Stat(c.Log.File); err == nil && info.IsDir() {
 			return &fieldError{field: "log.file", err: fmt.Errorf("%s is a directory", c.Log.File)}
 		}
-	default:
-		return invalid("log.output", "must be stdout, stderr or file")
 	}
 	return nil
 }
@@ -577,47 +547,47 @@ func (c Config) Address() string {
 	return net.JoinHostPort(c.Server.Listen, strconv.Itoa(c.Server.Port))
 }
 
-// Database is the SQLite file inside the storage directory.
+// Database is the SQLite file inside the data directory.
 func (c Config) Database() string {
-	return filepath.Join(c.Storage, DatabaseFile)
+	return filepath.Join(c.Data, DatabaseFile)
 }
 
 // validatePaths keeps writable state out of the read-only media trees.
 func (c Config) validatePaths() error {
-	if Contains(c.Cache.Path, c.Storage) || Contains(c.Storage, c.Cache.Path) {
-		return &fieldError{field: "cache.path", err: fmt.Errorf("%s and storage %s must not contain each other", c.Cache.Path, c.Storage)}
+	if Contains(c.Thumbnail.Path, c.Data) || Contains(c.Data, c.Thumbnail.Path) {
+		return &fieldError{field: "thumbnail.path", err: fmt.Errorf("%s and data %s must not contain each other", c.Thumbnail.Path, c.Data)}
 	}
-	writable := map[string]string{"storage": c.Storage, "cache.path": c.Cache.Path}
+	writable := map[string]string{"data": c.Data, "thumbnail.path": c.Thumbnail.Path}
 	if c.Log.File != "" {
 		writable["log.file"] = c.Log.File
 	}
 	for i, root := range c.Media {
-		field := fmt.Sprintf("media[%d].path", i)
+		field := fmt.Sprintf("media[%d]", i)
 		for _, other := range c.Media[:i] {
-			if Contains(root.Path, other.Path) || Contains(other.Path, root.Path) {
-				return &fieldError{field: field, err: fmt.Errorf("%s overlaps media root %s", root.Path, other.Path)}
+			if Contains(root, other) || Contains(other, root) {
+				return &fieldError{field: field, err: fmt.Errorf("%s overlaps media root %s", root, other)}
 			}
 		}
 		for name, path := range writable {
-			if Contains(root.Path, path) || Contains(path, root.Path) {
-				return &fieldError{field: name, err: fmt.Errorf("%s overlaps media root %s; writable data must stay outside media", path, root.Path)}
+			if Contains(root, path) || Contains(path, root) {
+				return &fieldError{field: name, err: fmt.Errorf("%s overlaps media root %s; writable data must stay outside media", path, root)}
 			}
 		}
 	}
 	for i, ignored := range c.Ignore {
-		inside := slices.ContainsFunc(c.Media, func(root Path) bool {
-			return ignored.Path != root.Path && Contains(root.Path, ignored.Path)
+		inside := slices.ContainsFunc(c.Media, func(root string) bool {
+			return ignored != root && Contains(root, ignored)
 		})
 		if !inside {
-			return &fieldError{field: fmt.Sprintf("ignore[%d].path", i), err: fmt.Errorf("%s must be strictly inside a media root", ignored.Path)}
+			return &fieldError{field: fmt.Sprintf("ignore[%d]", i), err: fmt.Errorf("%s must be strictly inside a media root", ignored)}
 		}
 	}
 	return nil
 }
 
-// StageDir is the disposable scan staging directory inside the storage directory.
-func StageDir(storage string) string {
-	return filepath.Join(storage, ".scan-tmp")
+// StageDir is the disposable scan staging directory inside the data directory.
+func StageDir(data string) string {
+	return filepath.Join(data, ".scan-tmp")
 }
 
 var cronParser = cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow)
@@ -631,16 +601,16 @@ var capacity = regexp.MustCompile(`^([0-9]+(?:\.[0-9]+)?)(MB|GB|MiB|GiB)$`)
 
 var units = map[string]float64{"MB": 1e6, "GB": 1e9, "MiB": 1 << 20, "GiB": 1 << 30}
 
-// ParseSize parses a cache.max_size value such as "30GB" or "512MiB" into bytes.
+// ParseSize parses a thumbnail.max_size value such as "30GB" or "512MiB" into bytes.
 func ParseSize(s string) (int64, error) {
 	m := capacity.FindStringSubmatch(s)
 	if m == nil {
-		return 0, &fieldError{field: "cache.max_size", err: fmt.Errorf("%q must be a number followed by MB, GB, MiB or GiB", s)}
+		return 0, &fieldError{field: "thumbnail.max_size", err: fmt.Errorf("%q must be a number followed by MB, GB, MiB or GiB", s)}
 	}
 	n, err := strconv.ParseFloat(m[1], 64)
 	v := n * units[m[2]]
 	if err != nil || math.IsInf(v, 0) || v < 1 || v >= math.MaxInt64 {
-		return 0, &fieldError{field: "cache.max_size", err: fmt.Errorf("%q is outside the supported positive range", s)}
+		return 0, &fieldError{field: "thumbnail.max_size", err: fmt.Errorf("%q is outside the supported positive range", s)}
 	}
 	return int64(v), nil
 }
@@ -686,5 +656,5 @@ func Contains(root, path string) bool {
 
 // IsIgnored reports whether path is, or lies inside, an ignored path.
 func (c Config) IsIgnored(path string) bool {
-	return slices.ContainsFunc(c.Ignore, func(p Path) bool { return Contains(p.Path, path) })
+	return slices.ContainsFunc(c.Ignore, func(p string) bool { return Contains(p, path) })
 }

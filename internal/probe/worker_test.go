@@ -23,7 +23,7 @@ func probeFixture(t *testing.T) (*library.Index, *scanner.Scanner, string) {
 	if err := os.Mkdir(root, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	env := map[string]string{"VVIDEO_AUTH__TOKEN": "fixture", "VVIDEO_MEDIA": fmt.Sprintf(`[{"path":%q}]`, root)}
+	env := map[string]string{"VVIDEO_AUTH__TOKEN": "fixture", "VVIDEO_MEDIA": fmt.Sprintf(`[%q]`, root)}
 	cfg, err := config.Load(config.Source{WorkDir: base, LookupEnv: func(key string) (string, bool) { v, ok := env[key]; return v, ok }})
 	if err != nil {
 		t.Fatal(err)

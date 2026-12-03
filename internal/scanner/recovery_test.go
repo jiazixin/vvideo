@@ -22,7 +22,7 @@ import (
 // verifies crash recovery rather than merely returning an injected Go error.
 func TestScanProcessCrashRecovery(t *testing.T) {
 	if base := os.Getenv("VV_CRASH_BASE"); base != "" {
-		env := map[string]string{"VVIDEO_AUTH__TOKEN": "test", "VVIDEO_MEDIA": fmt.Sprintf(`[{"path":%q}]`, filepath.Join(base, "media"))}
+		env := map[string]string{"VVIDEO_AUTH__TOKEN": "test", "VVIDEO_MEDIA": fmt.Sprintf(`[%q]`, filepath.Join(base, "media"))}
 		lookupEnv := func(k string) (string, bool) {
 			v, ok := env[k]
 			return v, ok
@@ -215,7 +215,7 @@ func TestFilesystemScaleFirstAndUnchanged(t *testing.T) {
 		t.Fatal("explicit parallel must be 1..4")
 	}
 	s, root := fixture(t)
-	s.Config.Scan.Parallel = parallel
+	s.statParallel = parallel
 	for i := range n {
 		create(t, root, fmt.Sprintf("%08d.mp4", i))
 	}
@@ -297,7 +297,7 @@ func TestConfirmedMissingDoesNotRewriteOnSteadyRescan(t *testing.T) {
 
 func TestStageCleanupIsScopedToOneStorage(t *testing.T) {
 	s, root := fixture(t)
-	original, err := newStage(t.Context(), s.Config.Storage)
+	original, err := newStage(t.Context(), s.Config.Data)
 	if err != nil {
 		t.Fatal(err)
 	}

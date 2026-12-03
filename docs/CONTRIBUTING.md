@@ -19,7 +19,8 @@ Run a local server against synthetic media:
 ```sh
 python3 scripts/generate-media.py /tmp/vvideo-media/clips
 cp configs/config.example.yaml configs/config.local.yaml
-# Point media[].path at /tmp/vvideo-media, set auth.token and server.listen: 127.0.0.1
+# Set media: ["/tmp/vvideo-media"] and ignore: [] in the local YAML.
+# Set a private auth.token and use server.listen: 127.0.0.1.
 go run ./cmd/vvideo --config configs/config.local.yaml
 ```
 

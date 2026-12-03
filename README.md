@@ -146,9 +146,9 @@ Environment:
   CONFIG_FILE          Configuration file, used when --config is not given
   VVIDEO_<SECTION>__<KEY>
                        Override one setting, e.g. VVIDEO_AUTH__TOKEN or
-                       VVIDEO_CACHE__PATH; takes precedence over the file
+                       VVIDEO_THUMBNAIL__PATH; takes precedence over the file
 
-Relative paths inside the configuration file resolve against its directory.
+Relative paths resolve against the working directory.
 ffmpeg (with libwebp) and ffprobe must be on PATH.
 ```
 
@@ -171,31 +171,31 @@ adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 
 ## 配置
 
-[configs/config.example.yaml](configs/config.example.yaml) 列出全部支持的字段。只有 `auth.token` 和至少一个 `media[].path` 是必填项，其余都有默认值。配置只在启动时读取，修改后需要重启。
+[configs/config.example.yaml](configs/config.example.yaml) 列出全部支持的字段。只有 `auth.token` 和非空的 `media` 列表是必填项，其余都有默认值。配置只在启动时读取，修改后需要重启。
 
 **选择配置文件。** `-c`/`--config`（也可写 `--config=<file>`；同时给出不同文件时报命令行错误）优先于 `CONFIG_FILE`，后者优先于工作目录下的 `configs/config.local.yaml`。相对路径以工作目录为基准。`CONFIG_FILE` 已设置但为空或全空白时报 `CONFIG_FILE is set but empty`（退出码 1）。显式指定的文件为空、不存在、不可读或格式错误时报错；只有隐式默认文件允许不存在，此时必须由环境变量提供必填项。
 
-**优先级与环境变量。** `VVIDEO_*` 环境变量覆盖 YAML 文件，YAML 覆盖默认值。变量名为 `VVIDEO_` 加大写字段路径，层级之间用 `__` 连接，例如 `VVIDEO_AUTH__TOKEN`、`VVIDEO_CACHE__PATH`。`VVIDEO_MEDIA` 和 `VVIDEO_IGNORE` 用 `{"path": "..."}` 对象组成的 JSON 数组替换整个列表。未知或旧字段、重复键、YAML 别名和标签、类型错误、必填项为空都会被拒绝；不对应任何字段的 `VVIDEO_*` 变量（含大小写不符的变量名）同样被拒绝。不加载 `.env`，YAML 中也不做变量替换。
+**优先级与环境变量。** `VVIDEO_*` 环境变量覆盖 YAML 文件，YAML 覆盖默认值。变量名为 `VVIDEO_` 加大写字段路径，层级之间用 `__` 连接，例如 `VVIDEO_AUTH__TOKEN`、`VVIDEO_THUMBNAIL__PATH`。`VVIDEO_MEDIA` 和 `VVIDEO_IGNORE` 用 JSON 字符串数组（例如 `["/mnt/media1"]`）替换整个列表。未知或旧字段、重复键、YAML 别名和标签、类型错误、必填项为空都会被拒绝；不对应任何字段的 `VVIDEO_*` 变量（含大小写不符的变量名）同样被拒绝。不加载 `.env`，YAML 中也不做变量替换。
 
 | 配置项 | 含义 | 默认值 |
 | --- | --- | --- |
 | `server.listen` | 主机名或 IP 地址，不含端口；IPv6 写作 `::` | `0.0.0.0` |
 | `server.port` | TCP 端口，1–65535 | `8080` |
 | `auth.token` | 客户端必须携带的 Bearer 令牌，1–4096 个可见 ASCII 字符，不含空格 | 必填 |
-| `storage` | 数据目录，内含 `data.sqlite` 和扫描暂存区 `.scan-tmp/` | `data` |
-| `media[].path` | 媒体根目录，彼此不能重叠 | 必填 |
-| `ignore[].path` | 媒体根内要排除的具体文件或目录子树，不支持通配符 | 无 |
-| `scan.cron` | 五段式 cron，可加 `CRON_TZ=` 前缀；留空则关闭定时扫描（启动时仍扫描一次） | `*/30 * * * *` |
-| `scan.parallel` | 扫描时并发读取文件属性的数量 | `2` |
-| `scan.probe_parallel` | 同时运行的 `ffprobe` 任务数 | `2` |
-| `cache.path` | 封面缓存目录 | `cache` |
-| `cache.max_size` | 封面缓存上限，单位 `MB`、`GB`、`MiB` 或 `GiB` | `30GB` |
-| `cache.parallel` / `cache.threads` | 同时运行的抽帧任务数 / 单个任务的解码线程数 | `2` / `2` |
-| `cache.percent` | 封面取自视频时长的百分比位置，范围 `[0, 100)` | `10` |
+| `data` | 数据目录，内含 `data.sqlite` 和扫描暂存区 `.scan-tmp/` | `data` |
+| `media` | 媒体根目录，彼此不能重叠 | 必填 |
+| `ignore` | 媒体根内要排除的具体文件或目录子树，不支持通配符 | 无 |
+| `scan.cron` | 五段式 cron，可加 `CRON_TZ=` 前缀；留空则关闭定时扫描，仍可手动扫描 | `0 */6 * * *` |
+| `scan.on_startup` | 启动时扫描一次；YAML 使用布尔值，环境变量只接受小写 `true` 或 `false` | `true` |
+| `workers.probe` | 同时运行的 `ffprobe` 任务数 | `2` |
+| `thumbnail.path` | 封面缓存目录 | `cache` |
+| `thumbnail.max_size` | 封面缓存上限，单位 `MB`、`GB`、`MiB` 或 `GiB` | `30GB` |
+| `workers.thumbnail` | 同时运行的 FFmpeg 抽帧任务数，前后台共用 | `2` |
+| `thumbnail.percent` | 封面取自视频时长的百分比位置，范围 `[0, 100)` | `10` |
 | `log.level` / `log.format` | `debug`、`info`、`warn` 或 `error` / `json` 或 `text` | `info` / `json` |
-| `log.output` / `log.file` | `stdout`、`stderr` 或 `file`；仅当为 `file` 时必须且只能填写 `log.file` | `stdout` |
+| `log.file` | 留空输出到 stdout；填写文件路径则追加写入；拒绝纯空白 | `""` |
 
-YAML 中的路径以配置文件所在目录为基准；环境变量和默认值中的路径以工作目录为基准。可写目录（`storage`、`cache.path`、`log.file`）必须位于媒体根之外。并发类数值可取 1–1024，它们限制的是 VVideo 自己的工作者，不是进程线程总数。日志文件只追加、不轮转，请用 logrotate 的 `copytruncate`。生成封面期间，每 5 分钟输出一条 `thumbnail_progress` 事件，报告进度、速度和预计剩余时间；队列空闲时不输出。
+所有相对路径都以工作目录为基准，升级时请核对 YAML 中的路径仍指向预期位置。数据目录与缩略图目录不能相同或相互包含，两者及日志文件均不得与媒体根重叠。两个工作者数均接受 1–32 的整数。扫描最多同时读取 4 项文件属性，每个抽帧任务使用 1 个解码线程。日志文件只追加、不轮转，请用 logrotate 的 `copytruncate`。生成封面期间，每 5 分钟输出一条 `thumbnail_progress` 事件，报告进度、速度和预计剩余时间；队列空闲时不输出。
 
 媒体库的 ID 在重启和调整顺序后保持不变。修改根目录路径会产生新的媒体库；移除根目录只停止管理，不会动文件。超时、重试次数、分页大小等资源策略内置于程序，见[设计文档](docs/DESIGN.md)和 [HTTP API](docs/API.md)。
 
@@ -204,10 +204,10 @@ YAML 中的路径以配置文件所在目录为基准；环境变量和默认值
 [deploy/vvideo.service](deploy/vvideo.service) 是一个加固的 systemd 服务定义，假设程序位于 `/opt/vvideo`，以 `vvideo` 服务账户运行。安装前：
 
 1. 创建该账户和可写的 `/opt/vvideo/data`、`/opt/vvideo/cache` 目录，安装程序和 `configs/config.local.yaml`。
-2. 按你的系统调整路径和账户。该服务只允许写 `data/` 和 `cache/`；如果使用 `log.output: file`，请把日志目录加入 `ReadWritePaths`（或保留默认的 stdout，由 journald 收集）。保留对媒体挂载点的读取权限。
+2. 按你的系统调整路径和账户。该服务只允许写 `data/` 和 `cache/`；如果填写了 `log.file`，请把日志目录加入 `ReadWritePaths`（或保留默认的 stdout，由 journald 收集）。保留对媒体挂载点的读取权限。
 3. 安装为 `/etc/systemd/system/vvideo.service`，然后执行 `systemctl daemon-reload` 和 `systemctl enable --now vvideo`。
 
-尽量以只读方式挂载媒体。服务只写自己的数据目录和封面缓存；锁文件会阻止第二个进程打开同一个数据库。
+尽量以只读方式挂载媒体。服务写入数据目录、封面缓存和已配置的日志文件。锁文件会阻止第二个进程打开同一个数据库。
 
 **备份与状态。** 请备份私有配置，以及 `data/data.sqlite` 的一致快照（先停止服务，或使用 SQLite 在线备份）。封面缓存和扫描暂存区可以重建。首个稳定版本之前不提供 schema 迁移：如果新版本提示 schema 版本不匹配，请停止服务、删除数据目录，让程序重新建立索引。媒体文件不受影响。
 

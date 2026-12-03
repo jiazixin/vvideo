@@ -37,7 +37,7 @@ func setup(t *testing.T) (*library.Index, *scanner.Scanner, string) {
 	if e = os.Mkdir(root, 0o700); e != nil {
 		t.Fatal(e)
 	}
-	env := map[string]string{"VVIDEO_AUTH__TOKEN": "fixture", "VVIDEO_MEDIA": fmt.Sprintf(`[{"path":%q}]`, root)}
+	env := map[string]string{"VVIDEO_AUTH__TOKEN": "fixture", "VVIDEO_MEDIA": fmt.Sprintf(`[%q]`, root)}
 	lookupEnv := func(k string) (string, bool) {
 		v, ok := env[k]
 		return v, ok
@@ -328,12 +328,12 @@ func TestThumbnailPinsLedgerRecoveryAndNoAutomaticRefill(t *testing.T) {
 	}
 	q := jobs.NewQueue(i, nil, time.Now)
 	c := s.Config
-	c.Cache.MaxSize = 15
+	c.Thumbnail.MaxSize = 15
 	engine := thumbnail.New(c, q)
-	os.MkdirAll(c.Cache.Path, 0o700)
+	os.MkdirAll(c.Thumbnail.Path, 0o700)
 	for j, item := range p.Items {
 		key := engine.Key(item)
-		os.WriteFile(filepath.Join(c.Cache.Path, key+".webp"), []byte("0123456789"), 0o600)
+		os.WriteFile(filepath.Join(c.Thumbnail.Path, key+".webp"), []byte("0123456789"), 0o600)
 		if e = i.Store.Write(t.Context(), 0, func(tx *sql.Tx) error {
 			if _, e := tx.ExecContext(t.Context(), "INSERT INTO thumbnails VALUES(?,?,?,?,?,'ready')", key, item.ID, item.Version, 10, j); e != nil {
 				return e
@@ -361,7 +361,7 @@ func TestThumbnailPinsLedgerRecoveryAndNoAutomaticRefill(t *testing.T) {
 	if e != nil || n != 10 {
 		t.Fatal("wrong ledger", e, n)
 	}
-	engine.Config.Cache.MaxSize = 5
+	engine.Config.Thumbnail.MaxSize = 5
 	if e = engine.Evict(t.Context(), 0); e == nil {
 		t.Fatal("evicted active cover")
 	}
@@ -385,7 +385,7 @@ func TestThumbnailPinsLedgerRecoveryAndNoAutomaticRefill(t *testing.T) {
 		t.Fatal("on-demand regeneration retains old retry count", e, task.Attempts)
 	}
 	q.Finish(t.Context(), task, "done", "")
-	orphan := filepath.Join(c.Cache.Path, "0123456789012345678901234567890123456789012345678901234567890123.webp")
+	orphan := filepath.Join(c.Thumbnail.Path, "0123456789012345678901234567890123456789012345678901234567890123.webp")
 	os.WriteFile(orphan, []byte("orphan"), 0o600)
 	if e = engine.Reconcile(t.Context()); e != nil {
 		t.Fatal(e)
@@ -394,7 +394,7 @@ func TestThumbnailPinsLedgerRecoveryAndNoAutomaticRefill(t *testing.T) {
 		t.Fatal("orphan survived", e)
 	}
 	changed := c
-	changed.Cache.Percent = 20
+	changed.Thumbnail.Percent = 20
 	if thumbnail.New(changed, q).Key(p.Items[0]) == engine.Key(p.Items[0]) {
 		t.Fatal("cover parameters missing from key")
 	}
