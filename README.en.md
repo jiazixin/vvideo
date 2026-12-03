@@ -114,7 +114,7 @@ For HEIC/HEIF photos (such as tiled iPhone photos) the server reads size, rotati
 
 Pushing a `vX.Y.Z` tag makes the [release workflow](.github/workflows/release.yml) publish to [Releases](https://github.com/jiazixin/vvideo/releases):
 
-- `vvideo_<version>_linux_amd64.tar.gz` and `vvideo_<version>_linux_arm64.tar.gz`: the server binary with LICENSE, NOTICE, the READMEs, the example configuration and the systemd unit. It still needs FFmpeg as listed above.
+- `vvideo_<version>_linux_amd64.tar.gz` and `vvideo_<version>_linux_arm64.tar.gz` contain only the `vvideo` server binary, `configs/config.example.yaml`, and `LICENSE`. The server still needs FFmpeg as listed above.
 - `vvideo_<version>_android.apk`: the release-signed Android app. Its signature differs from local debug, profile and device builds, so a phone with a development build installed must uninstall it first, which deletes the app's bookmarks and settings.
 - `checksums.txt`: SHA-256 checksums of the files above.
 
