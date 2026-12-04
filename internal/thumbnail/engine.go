@@ -322,15 +322,16 @@ func (e *Engine) run(ctx context.Context, j jobs.Job, start time.Time) error {
 	cmd.ExtraFiles = []*os.File{f}
 	var stderr probe.Diagnostics
 	cmd.Stderr = &stderr
+	toolStart := time.Now()
 	if err = cmd.Run(); err != nil {
-		return stderr.Wrap("ffmpeg", err)
+		return stderr.WrapContext(timeout, "ffmpeg", time.Since(toolStart), err)
 	}
 	if err = validate(); err != nil {
 		return library.ErrConflict
 	}
-	stat, err := os.Stat(temp)
-	if err != nil || stat.Size() <= 0 || stat.Size() > maxCoverSize {
-		return errors.New("thumbnail output invalid")
+	size, err := thumbnailOutputSize(temp)
+	if err != nil {
+		return err
 	}
 	if err = os.Chmod(temp, 0o600); err != nil {
 		return err
@@ -363,10 +364,10 @@ func (e *Engine) run(ctx context.Context, j jobs.Job, start time.Time) error {
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO thumbnails(key,media_id,version,size,accessed) VALUES(?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET size=excluded.size,accessed=excluded.accessed`, key, item.ID, item.Version, stat.Size(), e.Queue.Now().UnixMilli()); err != nil {
+		if _, err = tx.ExecContext(ctx, `INSERT INTO thumbnails(key,media_id,version,size,accessed) VALUES(?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET size=excluded.size,accessed=excluded.accessed`, key, item.ID, item.Version, size, e.Queue.Now().UnixMilli()); err != nil {
 			return err
 		}
-		if _, err = tx.ExecContext(ctx, "UPDATE counters SET value=value+? WHERE name='thumbnail_bytes'", stat.Size()-prior); err != nil {
+		if _, err = tx.ExecContext(ctx, "UPDATE counters SET value=value+? WHERE name='thumbnail_bytes'", size-prior); err != nil {
 			return err
 		}
 		if _, err = tx.ExecContext(ctx, "UPDATE versions SET status='ready',error='' WHERE media_id=? AND version=?", item.ID, item.Version); err != nil {
@@ -386,6 +387,21 @@ func (e *Engine) run(ctx context.Context, j jobs.Job, start time.Time) error {
 	e.Metrics.GenerateNS.Add(elapsed.Nanoseconds())
 	e.logger().Debug("thumbnail_generated", "media_id", item.ID, "kind", item.Kind, "duration_ms", elapsed.Milliseconds())
 	return e.Evict(ctx, 0)
+}
+
+func thumbnailOutputSize(path string) (int64, error) {
+	stat, err := os.Stat(path)
+	if err != nil {
+		return 0, fmt.Errorf("stat thumbnail output: %w", err)
+	}
+	size := stat.Size()
+	switch {
+	case size <= 0:
+		return 0, fmt.Errorf("thumbnail output empty: size_bytes=%d", size)
+	case size > maxCoverSize:
+		return 0, fmt.Errorf("thumbnail output oversized: size_bytes=%d max_bytes=%d", size, maxCoverSize)
+	}
+	return size, nil
 }
 
 // forget deletes a cover's ledger row and subtracts its size, once. The caller

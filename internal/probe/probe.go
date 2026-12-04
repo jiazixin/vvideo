@@ -83,6 +83,12 @@ func (d *Diagnostics) Wrap(tool string, err error) error {
 	return fmt.Errorf("%s: %w", tool, err)
 }
 
+// WrapContext annotates a tool failure with its run time, deadline status and captured stderr.
+func (d *Diagnostics) WrapContext(ctx context.Context, tool string, elapsed time.Duration, err error) error {
+	timeout := errors.Is(ctx.Err(), context.DeadlineExceeded)
+	return d.Wrap(fmt.Sprintf("%s: duration_ms=%d timeout=%t", tool, elapsed.Milliseconds(), timeout), err)
+}
+
 // ExtraFilePath names, inside a child process, the first descriptor passed via
 // exec.Cmd.ExtraFiles. Tools read media through it so the source path is never
 // reopened by name.
@@ -104,13 +110,15 @@ func Run(ctx context.Context, f *os.File, e library.Entry) (Result, error) {
 	var stderr Diagnostics
 	cmd.Stdout = out
 	cmd.Stderr = &stderr
+	start := time.Now()
 	if err := cmd.Run(); err != nil {
+		err = stderr.WrapContext(ctx, "ffprobe", time.Since(start), err)
 		// An FFmpeg too old for HEIF still leaves the item properties.
 		r := Result{Width: 1, Height: 1, EffectiveTime: e.Mtime, CapturedSource: "mtime"}
 		if e.Kind == "image" && IsHEIF(e.Name) && applyHEIF(&r, f, e) {
 			return r, nil
 		}
-		return Result{}, stderr.Wrap("ffprobe", err)
+		return Result{}, err
 	}
 	var data struct {
 		Streams []struct {

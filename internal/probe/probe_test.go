@@ -1,14 +1,72 @@
 package probe
 
 import (
+	"context"
 	"encoding/binary"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"testing"
 	"time"
 
 	"vvideo/internal/library"
 )
+
+func TestRunFailureDiagnostics(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		script   string
+		deadline time.Duration
+		canceled bool
+		want     string
+	}{
+		{name: "exit", script: "echo invalid input >&2\nexit 1", want: "timeout=false: exit status 1: invalid input"},
+		{name: "deadline", script: "exec sleep 2", deadline: 100 * time.Millisecond, want: "timeout=true:"},
+		{name: "canceled", script: "exit 0", canceled: true, want: "timeout=false: context canceled"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "ffprobe"), []byte("#!/bin/sh\n"+tc.script+"\n"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+			f, err := os.CreateTemp(dir, "input")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+
+			ctx := t.Context()
+			if tc.deadline > 0 {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithTimeout(ctx, tc.deadline)
+				defer cancel()
+			} else if tc.canceled {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithCancel(ctx)
+				cancel()
+			}
+			_, err = Run(ctx, f, library.Entry{Kind: "video"})
+			if err == nil {
+				t.Fatal("got success, want ffprobe failure")
+			}
+			duration := regexp.MustCompile(`^ffprobe: duration_ms=([0-9]+) `).FindStringSubmatch(err.Error())
+			if duration == nil || (tc.deadline > 0 && duration[1] == "0") || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("got %q, want elapsed milliseconds and %q", err, tc.want)
+			}
+			if tc.canceled {
+				if !errors.Is(err, context.Canceled) {
+					t.Errorf("got %v, want context.Canceled", err)
+				}
+			} else if _, ok := errors.AsType[*exec.ExitError](err); !ok {
+				t.Errorf("got %v, want wrapped *exec.ExitError", err)
+			}
+		})
+	}
+}
 
 func exifTimeFixture(raw, offset string) []byte {
 	values := []struct {
