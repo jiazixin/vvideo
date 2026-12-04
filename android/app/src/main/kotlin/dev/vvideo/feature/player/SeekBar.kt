@@ -1,12 +1,12 @@
 package dev.vvideo.feature.player
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -70,12 +71,11 @@ import dev.vvideo.R
 import dev.vvideo.ui.component.ActionIcon
 import dev.vvideo.ui.component.mediaDuration
 import dev.vvideo.ui.theme.ViewerColors
+import dev.vvideo.ui.theme.fade
 import kotlinx.coroutines.delay
 
 /** How often the bar reads the player's position while it plays. */
 private const val PROGRESS_POLL_MS = 250L
-
-private const val CONTROLS_FADE_MS = 150
 
 internal val PlaybackSpeeds = listOf(2f, 1.5f, 1.25f, 1f, .75f, .5f)
 
@@ -170,13 +170,17 @@ internal fun SeekBar(
         duration > 0 -> (position.toFloat() / duration).coerceIn(0f, 1f)
         else -> 0f
     }
-    if (!visible) ThinProgress(fraction, modifier)
-    AnimatedVisibility(
-        visible,
-        enter = fadeIn(tween(CONTROLS_FADE_MS)),
-        exit = fadeOut(tween(CONTROLS_FADE_MS)),
-    ) {
-        Column(modifier.padding(horizontal = 12.dp)) {
+    val enter = fadeIn(fade())
+    val exit = fadeOut(fade())
+    AnimatedVisibility(!visible, enter = enter, exit = exit) { ThinProgress(fraction) }
+    AnimatedVisibility(visible, enter = enter, exit = exit) {
+        Column(
+            modifier.focusGroup()
+                .background(BottomViewerGradient)
+                .navigationBarsPadding()
+                .padding(top = 40.dp)
+                .padding(horizontal = 12.dp),
+        ) {
             SeekTrack(
                 player = player,
                 enabled = enabled,
@@ -239,8 +243,8 @@ internal fun SeekBar(
 
 /** The bar alone, under hidden controls. */
 @Composable
-private fun ThinProgress(fraction: Float, modifier: Modifier) {
-    Canvas(modifier.fillMaxWidth().height(2.dp)) {
+private fun ThinProgress(fraction: Float) {
+    Canvas(Modifier.navigationBarsPadding().fillMaxWidth().height(2.dp)) {
         drawRect(Color.White.copy(alpha = .2f))
         drawRect(
             Color.White.copy(alpha = .85f),

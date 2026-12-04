@@ -5,6 +5,7 @@ import dev.vvideo.data.cache.CacheUsage
 import dev.vvideo.data.library.FakeLibraryData
 import dev.vvideo.data.library.remote.ServiceFailure
 import dev.vvideo.data.settings.Connection
+import dev.vvideo.data.settings.ConnectionPolicy
 import dev.vvideo.data.settings.SettingsData
 import dev.vvideo.model.ThemeMode
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +50,21 @@ class SettingsViewModelTest {
         assertEquals(SettingsMessage.AuthenticationFailed, vm.state.value.message)
         assertFalse(vm.state.value.busy)
         assertEquals(0L, vm.state.value.connectedSerial)
+    }
+
+    @Test
+    fun invalidPortShowsAddressErrorAndKeepsSavedConnection() = runTest(dispatcher) {
+        val settings = FakeSettings()
+        val saved = settings.connection.value
+        val data = FakeLibraryData().apply {
+            fetchLibraries = { throw AssertionError("Invalid addresses must fail before connecting") }
+        }
+        val vm = SettingsViewModel(settings, FakeCache(), data)
+        vm.connect(formatConnectionAddress(ConnectionScheme.Http, "nas.local", "65536"), "candidate")
+        advanceUntilIdle()
+        assertEquals(SettingsMessage.InvalidAddress, vm.state.value.message)
+        assertEquals(saved, settings.connection.value)
+        assertFalse(vm.state.value.busy)
     }
 
     @Test
@@ -103,7 +119,7 @@ class SettingsViewModelTest {
     private class FakeSettings : SettingsData {
         override val theme = MutableStateFlow(ThemeMode.System)
         override val connection = MutableStateFlow(Connection("https://example.invalid", "saved"))
-        override fun candidate(url: String, token: String) = Connection(url, token)
+        override fun candidate(url: String, token: String) = Connection(ConnectionPolicy.canonical(url), token)
         override suspend fun connect(url: String, token: String) {
             connection.value = candidate(url, token)
         }

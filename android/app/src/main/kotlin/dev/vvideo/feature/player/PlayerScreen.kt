@@ -42,7 +42,7 @@ internal fun PlayerScreen(
             Modifier.align(Alignment.TopCenter),
         )
         ViewerFade(!view.swiping, Modifier.align(Alignment.BottomCenter)) {
-            ControlsScrim(shaded = view.controlsVisible) { seekControls() }
+            Box(contentAlignment = Alignment.BottomCenter) { seekControls() }
         }
         if (view.showPlay) PlayButton(onPlay, Modifier.align(Alignment.Center))
         if (view.holding) SpeedHoldLabel(Modifier.align(Alignment.TopCenter))

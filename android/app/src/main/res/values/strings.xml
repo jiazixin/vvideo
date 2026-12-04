@@ -3,6 +3,13 @@
     <string name="initializing">正在准备媒体库…</string>
     <string name="connect">连接</string>
     <string name="server_address">服务地址</string>
+    <string name="connection_scheme">协议</string>
+    <string name="connection_http" translatable="false">http://</string>
+    <string name="connection_https" translatable="false">https://</string>
+    <string name="connection_host">主机名或 IP 地址</string>
+    <string name="connection_host_hint">例如 nas.local</string>
+    <string name="connection_port">端口</string>
+    <string name="connection_port_hint">留空使用协议默认端口</string>
     <string name="access_token">访问令牌</string>
     <string name="settings">设置</string>
     <string name="libraries">媒体库</string>

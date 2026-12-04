@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -175,16 +174,6 @@ internal fun FadingChrome(
     modifier: Modifier = Modifier,
 ) {
     ViewerFade(visible, modifier) { PlayerChrome(item, onBack, onDetails) }
-}
-
-/** Shades the bottom of the video behind the full controls; the thin bar alone has no shade. */
-@Composable
-internal fun ControlsScrim(shaded: Boolean, content: @Composable () -> Unit) {
-    Box(
-        Modifier.then(
-            if (shaded) Modifier.background(BottomViewerGradient).padding(top = 40.dp) else Modifier,
-        ).navigationBarsPadding(),
-    ) { content() }
 }
 
 @Composable
