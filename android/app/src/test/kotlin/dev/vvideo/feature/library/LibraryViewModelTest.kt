@@ -101,17 +101,23 @@ class LibraryViewModelTest {
 
     @Test
     fun subfolderOnlyParentRestoresAfterFastReturn() = checkReturn(
-        FolderData(), "folder:3", returnDelay = 119,
+        FolderData(),
+        "folder:3",
+        returnDelay = 119,
     )
 
     @Test
     fun mixedParentRestoresSubfolderAfterSlowReturn() = checkReturn(
-        FolderData(mediaCount = 20), "folder:3", returnDelay = 121,
+        FolderData(mediaCount = 20),
+        "folder:3",
+        returnDelay = 121,
     )
 
     @Test
     fun albumParentRestoresMediaRowAfterReturn() = checkReturn(
-        FolderData(mediaCount = 20, listsChildren = false), "album:m10", returnDelay = 121,
+        FolderData(mediaCount = 20, listsChildren = false),
+        "album:m10",
+        returnDelay = 121,
     )
 
     private fun checkReturn(data: FolderData, key: String, returnDelay: Long) = runTest(dispatcher) {
@@ -229,10 +235,7 @@ class LibraryViewModelTest {
         assertTrue(settled.subfolders.items.isEmpty())
     }
 
-    private class FolderData(
-        mediaCount: Int = 0,
-        private val listsChildren: Boolean = true,
-    ) : FakeLibraryData() {
+    private class FolderData(mediaCount: Int = 0, private val listsChildren: Boolean = true) : FakeLibraryData() {
         var loadDelay = 0L
         val requests = mutableListOf<Long>()
         private val parent = Directory(1, "lib", 0, "parent", 1)

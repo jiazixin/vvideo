@@ -81,8 +81,13 @@ internal fun PlayerRoute(
     TrackIsPlaying(active, leaving) { playing = it }
     AutoHideControls(
         visible = controlsVisible,
-        pinned = !playing || playback.error || dragging || detailsOpen || menuOpen ||
-            controlFocused || transportFocused,
+        pinned = !playing ||
+            playback.error ||
+            dragging ||
+            detailsOpen ||
+            menuOpen ||
+            controlFocused ||
+            transportFocused,
         page = pager.settledPage,
         interactions = interactionSerial,
         onVisibleChange = { controlsVisible = it },
