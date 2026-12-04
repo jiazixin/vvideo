@@ -25,7 +25,7 @@ import (
 
 const (
 	// probeTimeout bounds one ffprobe run.
-	probeTimeout = 30 * time.Second
+	probeTimeout = 60 * time.Second
 	// maxProbeOutput bounds ffprobe's JSON output.
 	maxProbeOutput = 1 << 20
 	// maxDurationSeconds rejects durations of ten years or more as bogus.

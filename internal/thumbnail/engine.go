@@ -32,7 +32,7 @@ const Encoder = "libwebp"
 
 const (
 	coverDecodeThreads = 1
-	// coverTimeout bounds one FFmpeg run.
+	// coverTimeout bounds extraction of one cover, including any first-frame fallback.
 	coverTimeout = 60 * time.Second
 	// maxCoverSize rejects implausibly large FFmpeg output.
 	maxCoverSize = 8 << 20
@@ -203,25 +203,68 @@ func (e *Engine) Evict(ctx context.Context, reserve int64) error {
 	}
 }
 
-// coverArgs returns the FFmpeg arguments that write item's cover to output,
-// reading the media open as f through the first extra file descriptor.
-func (e *Engine) coverArgs(ctx context.Context, item library.Entry, f *os.File, output string) ([]string, error) {
+type coverSource struct {
+	item     library.Entry
+	file     *os.File
+	validate func() error
+}
+
+// generateCover tries the configured position, then the first frame if seeking yielded no frame.
+func (s *coverSource) generateCover(ctx context.Context, output string, percent float64) (int64, error) {
+	ctx, cancel := context.WithTimeout(ctx, coverTimeout)
+	defer cancel()
+	var seconds float64
+	if s.item.Kind == "video" {
+		seconds = float64(s.item.DurationMS) / 1000 * percent / 100
+	}
+	size, err := s.extract(ctx, output, seconds)
+	if seconds <= 0 || !errors.Is(err, errEmptyOutput) {
+		return size, err
+	}
+	// FFmpeg may have advanced the offset of the inherited descriptor.
+	if _, err := s.file.Seek(0, io.SeekStart); err != nil {
+		return 0, err
+	}
+	return s.extract(ctx, output, 0)
+}
+
+func (s *coverSource) extract(ctx context.Context, output string, seconds float64) (int64, error) {
+	args, err := s.coverArgs(ctx, output, seconds)
+	if err != nil {
+		return 0, err
+	}
+	cmd := exec.CommandContext(ctx, "ffmpeg", args...)
+	cmd.ExtraFiles = []*os.File{s.file}
+	var stderr probe.Diagnostics
+	cmd.Stderr = &stderr
+	start := time.Now()
+	if err := cmd.Run(); err != nil {
+		return 0, stderr.WrapContext(ctx, "ffmpeg", time.Since(start), err)
+	}
+	if err := s.validate(); err != nil {
+		return 0, library.ErrConflict
+	}
+	return thumbnailOutputSize(output)
+}
+
+// coverArgs returns the FFmpeg arguments for the requested position. Zero starts at the first frame.
+func (s *coverSource) coverArgs(ctx context.Context, output string, seconds float64) ([]string, error) {
 	args := []string{"-nostdin", "-hide_banner", "-loglevel", "error", "-threads", strconv.Itoa(coverDecodeThreads)}
 	filter := coverFilter
 	var grid probe.Grid
 	tiled := false
-	if item.Kind == "video" {
-		seconds := float64(item.DurationMS) / 1000 * e.Config.Thumbnail.Percent / 100
+	if seconds > 0 && s.item.Kind == "video" {
 		args = append(args, "-ss", strconv.FormatFloat(seconds, 'f', 3, 64))
-	} else {
+	}
+	if s.item.Kind != "video" {
 		// FFmpeg versions differ on applying EXIF/irot rotation to images, so
 		// the probed rotation is applied explicitly, matching the size the
 		// client lays out.
 		args = append(args, "-noautorotate")
-		filter = rotation(item.Rotation) + filter
-		if probe.IsHEIF(item.Name) {
-			grid, tiled = probe.TileGrid(ctx, f)
-			if _, err := f.Seek(0, io.SeekStart); err != nil {
+		filter = rotation(s.item.Rotation) + filter
+		if probe.IsHEIF(s.item.Name) {
+			grid, tiled = probe.TileGrid(ctx, s.file)
+			if _, err := s.file.Seek(0, io.SeekStart); err != nil {
 				return nil, err
 			}
 		}
@@ -312,24 +355,8 @@ func (e *Engine) run(ctx context.Context, j jobs.Job, start time.Time) error {
 	temp := tmp.Name()
 	tmp.Close()
 	defer os.Remove(temp)
-	timeout, cancel := context.WithTimeout(ctx, coverTimeout)
-	defer cancel()
-	args, err := e.coverArgs(ctx, item, f, temp)
-	if err != nil {
-		return err
-	}
-	cmd := exec.CommandContext(timeout, "ffmpeg", args...)
-	cmd.ExtraFiles = []*os.File{f}
-	var stderr probe.Diagnostics
-	cmd.Stderr = &stderr
-	toolStart := time.Now()
-	if err = cmd.Run(); err != nil {
-		return stderr.WrapContext(timeout, "ffmpeg", time.Since(toolStart), err)
-	}
-	if err = validate(); err != nil {
-		return library.ErrConflict
-	}
-	size, err := thumbnailOutputSize(temp)
+	source := coverSource{item: item, file: f, validate: validate}
+	size, err := source.generateCover(ctx, temp, e.Config.Thumbnail.Percent)
 	if err != nil {
 		return err
 	}
@@ -389,6 +416,8 @@ func (e *Engine) run(ctx context.Context, j jobs.Job, start time.Time) error {
 	return e.Evict(ctx, 0)
 }
 
+var errEmptyOutput = errors.New("thumbnail output empty")
+
 func thumbnailOutputSize(path string) (int64, error) {
 	stat, err := os.Stat(path)
 	if err != nil {
@@ -397,7 +426,7 @@ func thumbnailOutputSize(path string) (int64, error) {
 	size := stat.Size()
 	switch {
 	case size <= 0:
-		return 0, fmt.Errorf("thumbnail output empty: size_bytes=%d", size)
+		return 0, fmt.Errorf("%w: size_bytes=%d", errEmptyOutput, size)
 	case size > maxCoverSize:
 		return 0, fmt.Errorf("thumbnail output oversized: size_bytes=%d max_bytes=%d", size, maxCoverSize)
 	}
