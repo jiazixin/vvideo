@@ -277,10 +277,12 @@ internal class LibraryViewModel(
         val restore = requestedSort == null && filter == null && !fromStart
         // A refresh keeps the folder where it is; a new sort, filter or jump starts it over.
         if (_state.value.directory?.id != id || restore) leaveFolder()
-        if (!restore) positions.forget(id)
+        if (!restore) {
+            positions.forget(id)
+            if (_state.value.directory?.id == id) shownPosition = NO_POSITION
+        }
         flush()
         cancelRequests()
-        shownPosition = NO_POSITION
         // Opening any folder, including one found by a search, ends the search.
         if (_state.value.search != SearchState()) {
             _state.update { latest -> latest.copy(search = SearchState()) }
@@ -338,6 +340,7 @@ internal class LibraryViewModel(
                         sort.direction.wire,
                     )
                 }
+                shownPosition = returnedTo ?: NO_POSITION
                 loading = false
                 val current = _state.value
                 _state.update { latest ->
@@ -409,6 +412,9 @@ internal class LibraryViewModel(
         if (windowDirectory != 0L && origin.directory?.id == windowDirectory && !origin.busy) {
             kept = KeptPage(origin, bookmark, left)
         }
+        // A repeated tap before reveal still leaves the same loaded page and position.
+        // Only now does the visible position belong to the pending destination.
+        shownPosition = NO_POSITION
         // The placeholder was built from the state at the tap; lists refreshed since then stay.
         bookmark = null
         _state.update { latest -> latest.let { pending.copy(recent = it.recent, libraries = it.libraries) } }

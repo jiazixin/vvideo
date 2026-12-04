@@ -9,9 +9,9 @@ class SeekChainTest {
     @Test
     fun tapsInOneDirectionWithinTheWindowAddUp() {
         val chain = SeekChain()
-        assertEquals(10_000L, chain.tap(forward = true, nowMs = 10_000))
-        assertEquals(10_000L, chain.tap(forward = true, nowMs = 10_000 + SEEK_CHAIN_MS))
-        assertEquals(20, chain.seconds)
+        assertEquals(15_000L, chain.tap(forward = true, nowMs = 10_000))
+        assertEquals(15_000L, chain.tap(forward = true, nowMs = 10_000 + SEEK_CHAIN_MS))
+        assertEquals(30, chain.seconds)
         assertEquals(10_000L + SEEK_CHAIN_MS, chain.lastTapMs)
     }
 
@@ -21,7 +21,7 @@ class SeekChainTest {
         chain.tap(forward = true, nowMs = 10_000)
         chain.tap(forward = true, nowMs = 10_001 + SEEK_CHAIN_MS)
         assertEquals(SEEK_STEP_SECONDS, chain.seconds)
-        assertEquals(-10_000L, chain.tap(forward = false, nowMs = 10_002 + SEEK_CHAIN_MS))
+        assertEquals(-15_000L, chain.tap(forward = false, nowMs = 10_002 + SEEK_CHAIN_MS))
         assertEquals(SEEK_STEP_SECONDS, chain.seconds)
         assertFalse(chain.forward)
     }

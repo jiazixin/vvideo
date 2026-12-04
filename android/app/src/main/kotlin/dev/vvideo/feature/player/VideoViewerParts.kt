@@ -6,8 +6,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +20,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -39,7 +43,6 @@ import dev.vvideo.R
 import dev.vvideo.data.library.remote.MediaResource
 import dev.vvideo.data.settings.Connection
 import dev.vvideo.model.Media
-import dev.vvideo.ui.component.ActionIcon
 import dev.vvideo.ui.component.ButtonKind
 import dev.vvideo.ui.component.VVButton
 import dev.vvideo.ui.component.imageRequest
@@ -177,14 +180,42 @@ internal fun FadingChrome(
 }
 
 @Composable
-internal fun PlayButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    ActionIcon(
-        R.drawable.ic_play,
-        R.string.play,
-        onClick,
-        modifier.size(64.dp).background(BadgeBackground, CircleShape),
-        Color.White,
-    )
+internal fun TransportControls(
+    playing: Boolean,
+    enabled: Boolean,
+    onTogglePlayback: () -> Unit,
+    onSeek: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(32.dp), verticalAlignment = Alignment.CenterVertically) {
+        TransportButton(R.drawable.ic_rewind_15, R.string.rewind_15, enabled) { onSeek(false) }
+        TransportButton(
+            if (playing) R.drawable.ic_pause else R.drawable.ic_play,
+            if (playing) R.string.pause else R.string.play,
+            enabled = enabled,
+            primary = true,
+            onClick = onTogglePlayback,
+        )
+        TransportButton(R.drawable.ic_forward_15, R.string.forward_15, enabled) { onSeek(true) }
+    }
+}
+
+@Composable
+private fun TransportButton(icon: Int, label: Int, enabled: Boolean, primary: Boolean = false, onClick: () -> Unit) {
+    IconButton(
+        enabled = enabled,
+        onClick = onClick,
+        modifier = Modifier.size(if (primary) 60.dp else 48.dp)
+            .background(Color.Black.copy(alpha = if (primary) .50f else .38f), CircleShape)
+            .border(1.dp, Color.White.copy(alpha = if (primary) .20f else .14f), CircleShape),
+    ) {
+        Icon(
+            painterResource(icon),
+            stringResource(label),
+            Modifier.size(if (primary) 28.dp else 24.dp),
+            tint = Color.White,
+        )
+    }
 }
 
 /** Shown while a long press plays at double speed. */

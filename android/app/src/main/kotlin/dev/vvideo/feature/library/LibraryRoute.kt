@@ -1,7 +1,5 @@
 package dev.vvideo.feature.library
 
-import androidx.activity.ExperimentalActivityApi
-import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -31,9 +29,7 @@ import dev.vvideo.model.Media
 import dev.vvideo.ui.theme.LocalAnimations
 import dev.vvideo.ui.theme.PageMotion
 import dev.vvideo.ui.theme.pageSlide
-import kotlinx.coroutines.FlowPreview
 
-@OptIn(FlowPreview::class, ExperimentalActivityApi::class)
 @Composable
 internal fun LibraryRoute(
     vm: LibraryViewModel,
@@ -56,14 +52,6 @@ internal fun LibraryRoute(
     }
     var predictive by remember { mutableFloatStateOf(0f) }
     val animations = LocalAnimations.current
-    PredictiveBackHandler(state.directory != null) { events ->
-        try {
-            events.collect { predictive = it.progress }
-            vm.back()
-        } finally {
-            predictive = 0f
-        }
-    }
     val owner = LocalLifecycleOwner.current
     // Draw order of the two pages in a transition: a page entered by going back
     // lies beneath the one it replaces. Only the latest pair is retained.
@@ -142,7 +130,13 @@ internal fun LibraryRoute(
             LibraryScreen(
                 state = screen.copy(active = state.directory?.id == id),
                 thumbnail = { item, label, loaded -> Thumbnail(item, connection, loader, label, loaded) },
-                onViewport = vm::reportViewport,
+                onViewport = { key, offset, width ->
+                    val current = vm.state.value
+                    if (current.directory?.id == id && current.restore.serial == screen.restore.serial) {
+                        vm.reportViewport(key, offset, width)
+                    }
+                },
+                onBackProgress = { predictive = it },
                 onResize = vm::resume,
                 onInteraction = onInteraction,
                 onPage = vm::page,

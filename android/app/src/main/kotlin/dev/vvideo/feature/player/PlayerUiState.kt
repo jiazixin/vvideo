@@ -17,7 +17,8 @@ internal data class ViewerPresentation(
     val currentId: String = "",
     val controlsVisible: Boolean = true,
     val swiping: Boolean = false,
-    val showPlay: Boolean = false,
+    val transportReady: Boolean = false,
+    val playing: Boolean = false,
     val holding: Boolean = false,
     val edgeLevel: Float? = null,
     val adjustingBrightness: Boolean = false,
@@ -26,4 +27,7 @@ internal data class ViewerPresentation(
     val bulletin: String? = null,
     val buffering: Boolean = false,
     val detailsOpen: Boolean = false,
-)
+) {
+    val chromeVisible get() = controlsVisible && !swiping
+    val showTransport get() = chromeVisible && transportReady && !buffering
+}

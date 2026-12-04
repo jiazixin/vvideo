@@ -138,7 +138,8 @@
     <!-- Duration shown on a video cell in an album. -->
     <string name="video_duration_badge">▶ %1$s</string>
     <string name="speed_value">%1$s×</string>
-    <string name="speed_normal">倍速</string>
+    <string name="rewind_15">快退 15 秒</string>
+    <string name="forward_15">快进 15 秒</string>
     <string name="detail_resolution">分辨率</string>
     <string name="detail_resolution_rotated">分辨率 · 旋转 %1$d°</string>
     <string name="detail_duration">时长</string>

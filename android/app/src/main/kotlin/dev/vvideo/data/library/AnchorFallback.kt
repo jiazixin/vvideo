@@ -1,10 +1,10 @@
 package dev.vvideo.data.library
 
-import android.util.Base64
 import dev.vvideo.model.Media
 import dev.vvideo.model.Sort
 import dev.vvideo.model.SortField
 import org.json.JSONObject
+import java.util.Base64
 
 /** The value [item] is ordered by under [field], as the server compares it. */
 internal fun Media.sortKey(field: SortField): String = when (field) {
@@ -18,8 +18,8 @@ internal fun Media.sortKey(field: SortField): String = when (field) {
  * sort key, which the server uses when the anchored media itself is gone.
  * Bookmarks are only kept for unfiltered lists, so the kind is always blank.
  */
-internal fun anchorFallback(item: Media, revision: Long, sort: Sort): String = Base64.encodeToString(
-    JSONObject()
+internal fun anchorFallback(item: Media, revision: Long, sort: Sort): String {
+    val cursor = JSONObject()
         .put("directory_id", item.directoryId)
         .put("revision", revision)
         .put("sort", sort.field.wire)
@@ -28,6 +28,5 @@ internal fun anchorFallback(item: Media, revision: Long, sort: Sort): String = B
         .put("key", item.sortKey(sort.field))
         .put("id", item.id)
         .toString()
-        .toByteArray(),
-    Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
-)
+    return Base64.getUrlEncoder().withoutPadding().encodeToString(cursor.toByteArray())
+}

@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
@@ -48,9 +47,9 @@ import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -455,41 +454,17 @@ private fun FolderContentList(
 /** The loading placeholder of a page without content yet, or the empty-folder state. */
 @Composable
 private fun LoadingOrEmpty(directoryId: Long, state: LibraryUiState, onRetry: () -> Unit) {
-    val colors = LocalVVColors.current
-    // The placeholder belongs to a page without content of its own; a reload
-    // keeps what is already shown, and a failed load is not an empty folder.
     val blank = state.albums.isEmpty() && state.subfolders.items.isEmpty()
-    // An empty folder is content too: reloading it keeps the empty state
-    // instead of swapping in the placeholder and back.
-    val settled = remember(directoryId) {
-        object {
-            var empty = false
+    var previouslyEmpty by remember(directoryId) { mutableStateOf(false) }
+    if (!state.busy) SideEffect { previouslyEmpty = blank && !state.error }
+    if (!blank || state.error) return
+
+    // Refreshing a settled empty folder keeps its message until the reply.
+    if (state.busy && !previouslyEmpty) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp)
         }
-    }
-    if (!state.busy) settled.empty = blank && !state.error
-    // Arriving content shows through the fading placeholder.
-    AnimatedVisibility(
-        state.busy && blank && !settled.empty,
-        enter = fadeIn(fade()),
-        exit = fadeOut(fade(Motion.CHANGE)),
-    ) {
-        Column(
-            Modifier.fillMaxSize().padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            repeat(2) {
-                Box(
-                    Modifier.fillMaxWidth().height(260.dp)
-                        .background(colors.bgPlaceholder, RoundedCornerShape(16.dp)),
-                )
-            }
-        }
-    }
-    AnimatedVisibility(
-        blank && !state.error && (!state.busy || settled.empty),
-        enter = fadeIn(fade(Motion.CHANGE)),
-        exit = fadeOut(fade()),
-    ) {
+    } else {
         EmptyState(
             stringResource(R.string.empty_media),
             action = stringResource(R.string.refresh),

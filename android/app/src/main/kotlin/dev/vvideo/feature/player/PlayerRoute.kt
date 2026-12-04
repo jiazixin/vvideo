@@ -58,6 +58,7 @@ internal fun PlayerRoute(
     var dragging by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var detailsOpen by remember { mutableStateOf(false) }
+    var transportFocused by remember { mutableStateOf(false) }
     var controlFocused by remember { mutableStateOf(false) }
     var interactionSerial by remember { mutableIntStateOf(0) }
     var playing by remember { mutableStateOf(false) }
@@ -80,7 +81,8 @@ internal fun PlayerRoute(
     TrackIsPlaying(active, leaving) { playing = it }
     AutoHideControls(
         visible = controlsVisible,
-        pinned = !playing || playback.error || dragging || detailsOpen || menuOpen || controlFocused,
+        pinned = !playing || playback.error || dragging || detailsOpen || menuOpen ||
+            controlFocused || transportFocused,
         page = pager.settledPage,
         interactions = interactionSerial,
         onVisibleChange = { controlsVisible = it },
@@ -140,6 +142,7 @@ internal fun PlayerRoute(
         }
     }
     LaunchedEffect(playback.id) {
+        menuOpen = false
         active.player.setPlaybackSpeed(1f)
         seekChain.reset()
     }
@@ -152,6 +155,10 @@ internal fun PlayerRoute(
     val swiping = pager.isScrollInProgress
     val currentKey = currentItem?.playback(connection)?.cacheKey
     val sessionOnPage = currentKey != null && playback.id == currentKey
+    val transportReady = sessionOnPage && playback.firstFrame && !playback.error
+    LaunchedEffect(controlsVisible, swiping, transportReady) {
+        if (!controlsVisible || swiping || !transportReady) menuOpen = false
+    }
     PlayerScreen(
         state = state.copy(
             leaving = leaving,
@@ -159,12 +166,8 @@ internal fun PlayerRoute(
                 currentId = currentItem?.id.orEmpty(),
                 controlsVisible = controlsVisible,
                 swiping = swiping,
-                showPlay = sessionOnPage &&
-                    !playing &&
-                    playback.firstFrame &&
-                    !playback.error &&
-                    !playback.buffering &&
-                    !swiping,
+                transportReady = transportReady && !playback.buffering,
+                playing = playing,
                 holding = holding,
                 edgeLevel = edgeLevel?.second,
                 adjustingBrightness = edgeLevel?.first == EdgeControl.Brightness,
@@ -177,10 +180,23 @@ internal fun PlayerRoute(
                 detailsOpen = detailsOpen,
             ),
         ),
-        onBack = onBack,
-        onDetails = { detailsOpen = true },
+        onBack = { if (menuOpen) menuOpen = false else onBack() },
+        onDetails = {
+            menuOpen = false
+            detailsOpen = true
+        },
         onDismissDetails = { detailsOpen = false },
-        onPlay = { active.player.play() },
+        onTogglePlayback = {
+            menuOpen = false
+            if (active.player.isPlaying) active.player.pause() else active.player.play()
+            interactionSerial++
+        },
+        onSeek = { forward ->
+            menuOpen = false
+            active.player.seekBy(seekStepMs(forward))
+            interactionSerial++
+        },
+        onTransportFocus = { transportFocused = it },
         onDismissBulletin = { bulletin = null },
         surface = { SessionSurface(active.player, Modifier.fillMaxSize()) },
         pages = {
@@ -206,11 +222,15 @@ internal fun PlayerRoute(
                 ).viewerGestures(
                     active.player,
                     onTap = {
-                        controlsVisible = !controlsVisible
+                        if (menuOpen) menuOpen = false else controlsVisible = !controlsVisible
                         interactionSerial++
                     },
-                    onHold = { holding = it },
+                    onHold = {
+                        if (it) menuOpen = false
+                        holding = it
+                    },
                     onSeek = { forward ->
+                        menuOpen = false
                         active.player.seekBy(seekChain.tap(forward, SystemClock.elapsedRealtime()))
                         interactionSerial++
                     },
@@ -238,17 +258,18 @@ internal fun PlayerRoute(
         },
         seekControls = {
             SeekBar(
-                active.player,
-                currentKey.orEmpty(),
-                sessionOnPage,
-                currentItem?.durationMs ?: 0L,
-                sessionOnPage && playback.firstFrame && !playback.error,
-                controlsVisible,
-                currentItem?.displayRatio?.let { it > 1f } == true,
-                { activity?.lockOrientation(landscape = !isLandscape) },
-                Modifier.onFocusChanged { controlFocused = it.hasFocus },
-                leaving,
-                { menuOpen = it },
+                player = active.player,
+                mediaId = currentKey.orEmpty(),
+                live = sessionOnPage,
+                expectedDurationMs = currentItem?.durationMs ?: 0L,
+                enabled = transportReady,
+                visible = controlsVisible && !swiping,
+                landscape = currentItem?.displayRatio?.let { it > 1f } == true,
+                onLandscape = { activity?.lockOrientation(landscape = !isLandscape) },
+                modifier = Modifier.onFocusChanged { controlFocused = it.hasFocus },
+                frozen = leaving,
+                speedMenu = menuOpen,
+                onSpeedMenu = { menuOpen = it },
             ) {
                 dragging = it
                 interactionSerial++

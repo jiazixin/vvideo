@@ -1,12 +1,14 @@
 package dev.vvideo.feature.player
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import dev.vvideo.R
@@ -19,12 +21,14 @@ internal fun PlayerScreen(
     onBack: () -> Unit,
     onDetails: () -> Unit,
     onDismissDetails: () -> Unit,
-    onPlay: () -> Unit,
+    onTogglePlayback: () -> Unit,
+    onSeek: (Boolean) -> Unit,
     onDismissBulletin: () -> Unit,
     surface: @Composable () -> Unit,
     pages: @Composable () -> Unit,
     seekControls: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    onTransportFocus: (Boolean) -> Unit = {},
 ) {
     val view = state.presentation
     val currentItem = state.items.firstOrNull { it.id == view.currentId }
@@ -35,16 +39,27 @@ internal fun PlayerScreen(
         surface()
         pages()
         FadingChrome(
-            view.controlsVisible && !view.swiping,
+            view.chromeVisible,
             currentItem,
             onBack,
             onDetails,
             Modifier.align(Alignment.TopCenter),
         )
+        ViewerFade(
+            view.showTransport,
+            Modifier.align(Alignment.Center),
+        ) {
+            TransportControls(
+                playing = view.playing,
+                enabled = view.showTransport && !state.leaving,
+                onTogglePlayback = onTogglePlayback,
+                onSeek = onSeek,
+                modifier = Modifier.onFocusChanged { onTransportFocus(it.hasFocus) }.focusGroup(),
+            )
+        }
         ViewerFade(!view.swiping, Modifier.align(Alignment.BottomCenter)) {
             Box(contentAlignment = Alignment.BottomCenter) { seekControls() }
         }
-        if (view.showPlay) PlayButton(onPlay, Modifier.align(Alignment.Center))
         if (view.holding) SpeedHoldLabel(Modifier.align(Alignment.TopCenter))
         view.edgeLevel?.let { level ->
             EdgeLevelLabel(
@@ -77,8 +92,9 @@ internal fun PlayerScreen(
 private fun PlayerScreenPreview() {
     dev.vvideo.ui.theme.AppTheme {
         PlayerScreen(
-            state = PlayerUiState(presentation = ViewerPresentation(showPlay = true, seekSeconds = 20)),
-            onBack = {}, onDetails = {}, onDismissDetails = {}, onPlay = {}, onDismissBulletin = {},
+            state = PlayerUiState(presentation = ViewerPresentation(transportReady = true)),
+            onBack = {}, onDetails = {}, onDismissDetails = {},
+            onTogglePlayback = {}, onSeek = {}, onDismissBulletin = {},
             surface = {}, pages = {}, seekControls = {},
         )
     }

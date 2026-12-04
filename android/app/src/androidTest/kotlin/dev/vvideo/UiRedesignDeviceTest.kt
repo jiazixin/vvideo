@@ -26,6 +26,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.regex.Pattern
+import kotlin.math.abs
 
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
@@ -86,10 +88,22 @@ class UiRedesignDeviceTest {
         withContext(Dispatchers.Main) { vm.open(wide) }
         withTimeout(10000) { vm.state.first { !it.busy && it.directory?.id == wide } }
         val device = UiDevice.getInstance(instrumentation)
-        checkNotNull(device.wait(Until.findObject(By.text("folder-0000")), 5000)).click()
+        assertTrue(device.wait(Until.hasObject(By.text("folder-0000")), 5000))
+        val x = device.displayWidth / 2
+        device.swipe(x, device.displayHeight * 4 / 5, x, device.displayHeight / 3, 40)
+        device.waitForIdle()
+        val child = device.findObjects(By.text(Pattern.compile("folder-[0-9]+"))).minBy {
+            abs(it.visibleBounds.centerY() - device.displayHeight / 2)
+        }
+        val name = child.text
+        val before = child.visibleBounds.centerY()
+        assertFalse(device.hasObject(By.text("folder-0000")))
+        child.click()
         assertTrue(device.wait(Until.hasObject(By.text("这里还没有媒体")), 5000))
         device.pressBack()
-        assertTrue(device.wait(Until.hasObject(By.text("folder-0000")), 5000))
+        withTimeout(5000) {
+            while (device.findObject(By.text(name))?.visibleBounds?.centerY() != before) delay(30)
+        }
         device.pressBack()
         withTimeout(5000) { vm.state.first { !it.busy && it.directory?.id == root } }
         device.pressBack()

@@ -774,14 +774,35 @@ class DevicePlaybackTest {
             withTimeout(3000) {
                 while (withContext(Dispatchers.Main) { session.player.isPlaying }) delay(20)
             }
-            checkNotNull(
+            fun control(label: String) = checkNotNull(
                 device.wait(
-                    androidx.test.uiautomator.Until.findObject(
-                        androidx.test.uiautomator.By.desc("播放"),
-                    ),
-                    5000,
+                    androidx.test.uiautomator.Until.findObject(androidx.test.uiautomator.By.desc(label)),
+                    3000,
                 ),
-            ).click()
+            )
+            val play = control("播放")
+            val middle = play.visibleBounds
+            val left = control("快退 15 秒").visibleBounds
+            val right = control("快进 15 秒").visibleBounds
+            assertEquals(left.width(), right.width())
+            assertEquals(left.height(), right.height())
+            assertEquals(middle.left - left.right, right.left - middle.right)
+            scenario.onActivity { activity ->
+                val bounds = android.graphics.Rect()
+                activity.findViewById<android.view.View>(android.R.id.content).getGlobalVisibleRect(bounds)
+                assertEquals(bounds.exactCenterX().toDouble(), middle.exactCenterX().toDouble(), 1.0)
+                assertEquals(bounds.exactCenterY().toDouble(), middle.exactCenterY().toDouble(), 1.0)
+            }
+            val stripOption = androidx.test.uiautomator.By.text("0.75×")
+            control("播放速度").click()
+            assertTrue(device.wait(androidx.test.uiautomator.Until.hasObject(stripOption), 3000))
+            device.pressBack()
+            assertTrue(device.wait(androidx.test.uiautomator.Until.gone(stripOption), 3000))
+            control("播放速度").click()
+            assertTrue(device.wait(androidx.test.uiautomator.Until.hasObject(stripOption), 3000))
+            device.click(device.displayWidth / 2, device.displayHeight / 4)
+            assertTrue(device.wait(androidx.test.uiautomator.Until.gone(stripOption), 3000))
+            control("播放").click()
             withTimeout(3000) {
                 while (!withContext(Dispatchers.Main) { session.player.isPlaying }) delay(20)
             }
@@ -881,13 +902,22 @@ class DevicePlaybackTest {
             device.click(device.displayWidth / 6, gestureY)
             delay(70)
             device.click(device.displayWidth / 6, gestureY)
-            withTimeout(3000) {
+            suspend fun awaitPausedSeek(targetMs: Long) = withTimeout(3000) {
                 while (withContext(Dispatchers.Main) {
-                        session.player.currentPosition > (beforeSeek - 10000).coerceAtLeast(0) + 300
+                        kotlin.math.abs(session.player.currentPosition - targetMs) > 300 || session.player.isPlaying
                     }
                 ) {
                     delay(20)
                 }
+            }
+            awaitPausedSeek((beforeSeek - 15_000).coerceAtLeast(0))
+            for ((label, delta) in listOf("快进 15 秒" to 15_000L, "快退 15 秒" to -15_000L)) {
+                val button = control(label)
+                val targetMs = withContext(Dispatchers.Main) {
+                    (session.player.currentPosition + delta).coerceIn(0, session.player.duration)
+                }
+                button.click()
+                awaitPausedSeek(targetMs)
             }
             if (selected.displayRatio > 1f) {
                 checkNotNull(

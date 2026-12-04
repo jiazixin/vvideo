@@ -1,18 +1,21 @@
 package dev.vvideo.feature.library
 
+import androidx.activity.ExperimentalActivityApi
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.onSizeChanged
 import dev.vvideo.data.library.PageEdge
 import dev.vvideo.model.Media
 import dev.vvideo.model.MediaKind
@@ -24,7 +27,7 @@ import kotlinx.coroutines.flow.sample
 private const val VIEWPORT_SAMPLE_MS = 200L
 
 /** The library list while no folder is open, otherwise the open folder. */
-@OptIn(FlowPreview::class)
+@OptIn(FlowPreview::class, ExperimentalActivityApi::class)
 @Composable
 internal fun LibraryScreen(
     state: LibraryUiState,
@@ -47,43 +50,61 @@ internal fun LibraryScreen(
     onConnection: () -> Unit = onSettings,
     onAnchorNotice: () -> Unit = {},
     onSearch: (String) -> Unit = {},
+    onBackProgress: (Float) -> Unit = {},
 ) {
     val list = rememberLazyListState()
-    val width = with(LocalDensity.current) { LocalConfiguration.current.screenWidthDp.dp.roundToPx() }
-    var restoring by remember { mutableStateOf(false) }
-    LaunchedEffect(width, state.active) { if (state.active) onResize() }
-    LaunchedEffect(state.restore.serial, list, state.active) {
-        if (!state.active) return@LaunchedEffect
-        restoring = true
+    var width by remember { mutableIntStateOf(0) }
+    var previousWidth by remember { mutableIntStateOf(0) }
+    val ready = state.active && state.directory != null && !state.busy
+    var restored by remember(list, state.restore.serial, ready, width) { mutableStateOf(false) }
+    LaunchedEffect(list, state.restore.serial, ready, width) {
+        if (!ready || width == 0) return@LaunchedEffect
+        val resized = previousWidth != 0 && previousWidth != width
+        previousWidth = width
+        if (resized) {
+            onResize()
+            return@LaunchedEffect
+        }
         val restore = state.restore
-        val keys = libraryKeys(state)
-        // A position whose row is gone starts the list at its top, not part way into it.
-        val index = restoreIndex(keys, state.albums, restore.key, restore.anchor)
-        list.scrollToItem(
-            index ?: 0,
-            if (index != null && restore.width == width) restore.offset else 0,
-        )
-        restoring = false
+        val index = restoreIndex(libraryKeys(state), state.albums, restore.key, restore.anchor)
+        list.scrollToItem(index ?: 0, if (index != null && restore.width == width) restore.offset else 0)
+        restored = true
     }
-    LaunchedEffect(list, width, state.active) {
-        if (!state.active) return@LaunchedEffect
-        snapshotFlow {
-            list.layoutInfo.visibleItemsInfo.let { items ->
-                items.firstOrNull { isPositionKey(it.key.toString()) } ?: items.firstOrNull()
-            }?.let { it.key to -it.offset }
-        }.sample(VIEWPORT_SAMPLE_MS).collect { visible ->
-            if (!restoring && visible != null) {
-                onViewport(visible.first.toString(), visible.second.coerceAtLeast(0), width)
-            }
+
+    val reportViewport by rememberUpdatedState {
+        if (restored && !state.search.active) {
+            list.visiblePosition(width)?.let { onViewport(it.key, it.offset, it.width) }
+        }
+    }
+    LaunchedEffect(list, restored, width) {
+        if (!restored) return@LaunchedEffect
+        snapshotFlow { list.visiblePosition(width) }.sample(VIEWPORT_SAMPLE_MS).collect {
+            // A queued sample can predate the final idle report. Always read the live row.
+            reportViewport()
         }
     }
     LaunchedEffect(list, state.active) {
         if (!state.active) return@LaunchedEffect
-        snapshotFlow { list.isScrollInProgress }.distinctUntilChanged().collect(onInteraction)
+        snapshotFlow { list.isScrollInProgress }.collect { scrolling ->
+            if (!scrolling) reportViewport()
+            onInteraction(scrolling)
+        }
+    }
+    val back = {
+        reportViewport()
+        onBack()
+    }
+    PredictiveBackHandler(state.active && state.directory != null) { events ->
+        try {
+            events.collect { onBackProgress(it.progress) }
+            back()
+        } finally {
+            onBackProgress(0f)
+        }
     }
     // hasPrevious decides whether the subfolder rows are listed, so it restarts this too.
-    LaunchedEffect(list, state.albums, state.subfolders.items, state.hasPrevious, state.active) {
-        if (!state.active) return@LaunchedEffect
+    LaunchedEffect(list, state.albums, state.subfolders.items, state.hasPrevious, restored, state.search.active) {
+        if (!restored || state.search.active) return@LaunchedEffect
         snapshotFlow { list.layoutInfo.visibleItemsInfo.map { it.key } }.distinctUntilChanged()
             .collect { keys ->
                 val subfolders = state.subfolders.items
@@ -98,7 +119,7 @@ internal fun LibraryScreen(
             }
     }
 
-    Box(modifier) {
+    Box(modifier.onSizeChanged { width = it.width }) {
         if (state.directory == null) {
             HomeScreen(state, onSettings, onOpen, onRetry, onConnection = onConnection)
         } else {
@@ -106,11 +127,17 @@ internal fun LibraryScreen(
                 state = state,
                 thumbnail = thumbnail,
                 list = list,
-                onBack = onBack,
-                onOpen = onOpen,
+                onBack = back,
+                onOpen = {
+                    reportViewport()
+                    onOpen(it)
+                },
                 onSort = onSort,
                 onRetry = onRetry,
-                onMedia = onMedia,
+                onMedia = {
+                    reportViewport()
+                    onMedia(it)
+                },
                 onFilter = onFilter,
                 onJump = onJump,
                 onDetails = onDetails,
@@ -119,6 +146,11 @@ internal fun LibraryScreen(
             )
         }
     }
+}
+
+private fun LazyListState.visiblePosition(width: Int): FolderPosition? {
+    val row = layoutInfo.visibleItemsInfo.firstOrNull { isPositionKey(it.key.toString()) } ?: return null
+    return FolderPosition(row.key.toString(), (-row.offset).coerceAtLeast(0), width)
 }
 
 @androidx.compose.ui.tooling.preview.Preview(showBackground = true, fontScale = 1.5f)

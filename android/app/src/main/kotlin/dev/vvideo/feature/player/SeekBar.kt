@@ -1,17 +1,22 @@
 package dev.vvideo.feature.player
 
+import android.content.res.Configuration
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,11 +25,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,32 +45,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import dev.vvideo.R
@@ -77,7 +72,7 @@ import kotlinx.coroutines.delay
 /** How often the bar reads the player's position while it plays. */
 private const val PROGRESS_POLL_MS = 250L
 
-internal val PlaybackSpeeds = listOf(2f, 1.5f, 1.25f, 1f, .75f, .5f)
+internal val PlaybackSpeeds = listOf(.5f, .75f, 1f, 1.25f, 1.5f, 2f)
 
 internal fun speedLabel(speed: Float): String = if (speed % 1f == 0f) speed.toInt().toString() else speed.toString()
 
@@ -103,29 +98,20 @@ internal fun SeekBar(
     onLandscape: () -> Unit,
     modifier: Modifier = Modifier,
     frozen: Boolean = false,
-    onSpeedMenu: (Boolean) -> Unit = {},
+    speedMenu: Boolean,
+    onSpeedMenu: (Boolean) -> Unit,
     onDragging: (Boolean) -> Unit,
 ) {
     var position by remember(mediaId) { mutableLongStateOf(0) }
     var duration by remember(mediaId) { mutableLongStateOf(0) }
     var buffered by remember(mediaId) { mutableLongStateOf(0) }
-    var playing by remember(player) { mutableStateOf(player.isPlaying) }
     var speed by remember(player) { mutableFloatStateOf(player.playbackParameters.speed) }
     val drag = remember(mediaId) { SeekDrag() }
-    var speedMenu by remember { mutableStateOf(false) }
-    LaunchedEffect(speedMenu) { onSpeedMenu(speedMenu) }
-    DisposableEffect(Unit) { onDispose { onSpeedMenu(false) } }
-    LaunchedEffect(visible) { if (!visible) speedMenu = false }
-    // A frozen bar keeps the play state it last showed while its page leaves.
+    BackHandler(speedMenu) { onSpeedMenu(false) }
     DisposableEffect(player, frozen) {
         if (frozen) return@DisposableEffect onDispose {}
-        playing = player.isPlaying
         speed = player.playbackParameters.speed
         val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(value: Boolean) {
-                playing = value
-            }
-
             override fun onPlaybackParametersChanged(value: PlaybackParameters) {
                 speed = value.speed
             }
@@ -181,33 +167,39 @@ internal fun SeekBar(
                 .padding(top = 40.dp)
                 .padding(horizontal = 12.dp),
         ) {
-            SeekTrack(
-                player = player,
-                enabled = enabled,
-                durationMs = duration,
-                fraction = fraction,
-                bufferedFraction = if (duration > 0) {
-                    (buffered.toFloat() / duration).coerceIn(
-                        0f,
-                        1f,
-                    )
-                } else {
-                    0f
-                },
-                drag = drag,
-                onDragging = onDragging,
-            )
+            AnimatedVisibility(speedMenu, enter = enter, exit = exit) {
+                SpeedMenu(speed) {
+                    player.setPlaybackSpeed(it)
+                    onSpeedMenu(false)
+                }
+            }
+            // In a short landscape viewport the expanded strip and track share
+            // the lower area with the clock, clear of the centered transport.
+            val inlineTrack = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val track: @Composable () -> Unit = {
+                SeekTrack(
+                    player = player,
+                    enabled = enabled,
+                    durationMs = duration,
+                    fraction = fraction,
+                    bufferedFraction = if (duration > 0) {
+                        (buffered.toFloat() / duration).coerceIn(
+                            0f,
+                            1f,
+                        )
+                    } else {
+                        0f
+                    },
+                    drag = drag,
+                    onDragging = onDragging,
+                    onSeekInteract = { onSpeedMenu(false) },
+                )
+            }
+            if (!inlineTrack) track()
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ActionIcon(
-                    if (playing) R.drawable.ic_pause else R.drawable.ic_play,
-                    if (playing) R.string.pause else R.string.play,
-                    { if (playing) player.pause() else player.play() },
-                    tint = Color.White,
-                    enabled = enabled,
-                )
                 Text(
                     mediaDuration(if (drag.active) (drag.target * duration).toLong() else position),
                     color = Color.White,
@@ -218,21 +210,20 @@ internal fun SeekBar(
                     color = Color.White.copy(alpha = .6f),
                     style = MaterialTheme.typography.labelLarge,
                 )
-                Spacer(Modifier.weight(1f))
-                Box {
-                    SpeedButton(speed, enabled) { speedMenu = !speedMenu }
-                    if (speedMenu) {
-                        SpeedMenu(speed, { speedMenu = false }) {
-                            player.setPlaybackSpeed(it)
-                            speedMenu = false
-                        }
-                    }
+                if (inlineTrack) {
+                    Box(Modifier.weight(1f)) { track() }
+                } else {
+                    Spacer(Modifier.weight(1f))
                 }
+                SpeedButton(speed, speedMenu, enabled) { onSpeedMenu(!speedMenu) }
                 if (landscape) {
                     ActionIcon(
                         R.drawable.ic_fullscreen,
                         R.string.fullscreen,
-                        onLandscape,
+                        {
+                            onSpeedMenu(false)
+                            onLandscape()
+                        },
                         tint = Color.White,
                     )
                 }
@@ -266,6 +257,7 @@ private fun SeekTrack(
     bufferedFraction: Float,
     drag: SeekDrag,
     onDragging: (Boolean) -> Unit,
+    onSeekInteract: () -> Unit,
 ) {
     val seekDescription = stringResource(R.string.seek)
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
@@ -290,6 +282,7 @@ private fun SeekTrack(
                 progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
                 setProgress { value ->
                     if (enabled && durationMs > 0) {
+                        onSeekInteract()
                         player.seekTo((value.coerceIn(0f, 1f) * durationMs).toLong())
                         true
                     } else {
@@ -299,6 +292,7 @@ private fun SeekTrack(
             }.pointerInput(enabled, durationMs) {
                 if (enabled && durationMs > 0) {
                     detectDragGestures(onDragStart = { point ->
+                        onSeekInteract()
                         drag.active = true
                         drag.target = (point.x / size.width).coerceIn(0f, 1f)
                         onDragging(true)
@@ -317,6 +311,7 @@ private fun SeekTrack(
             }.pointerInput(enabled, durationMs) {
                 if (enabled && durationMs > 0) {
                     detectTapGestures { point ->
+                        onSeekInteract()
                         player.seekTo(((point.x / size.width).coerceIn(0f, 1f) * durationMs).toLong())
                     }
                 }
@@ -354,87 +349,70 @@ private fun SeekTrack(
     }
 }
 
-/** Plain text like the time beside it; a speed other than normal stands out in the accent colour. */
 @Composable
-private fun SpeedButton(speed: Float, enabled: Boolean, onClick: () -> Unit) {
-    val speedDescription = stringResource(R.string.speed)
+private fun SpeedButton(speed: Float, expanded: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val description = stringResource(R.string.speed)
+    val active = speed != 1f || expanded
+    val color = if (active) ViewerColors.Accent else Color.White
     Box(
-        Modifier.heightIn(min = 48.dp).widthIn(min = 56.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(enabled = enabled, onClick = onClick).semantics {
-                contentDescription = speedDescription
-                role = Role.Button
-            }.padding(horizontal = 10.dp),
+        Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clip(CircleShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            if (speed == 1f) {
-                stringResource(R.string.speed_normal)
-            } else {
-                stringResource(R.string.speed_value, speedLabel(speed))
-            },
-            color = if (speed == 1f) Color.White else ViewerColors.Accent,
-            style = MaterialTheme.typography.labelLarge,
-        )
-    }
-}
-
-/** Opens upward from the speed button, its right edge on the button's, and closes on any outside tap. */
-@Composable
-private fun SpeedMenu(current: Float, onDismiss: () -> Unit, onSelect: (Float) -> Unit) {
-    val gap = with(LocalDensity.current) { 8.dp.roundToPx() }
-    val above = remember(gap) {
-        object : PopupPositionProvider {
-            override fun calculatePosition(
-                anchorBounds: IntRect,
-                windowSize: IntSize,
-                layoutDirection: LayoutDirection,
-                popupContentSize: IntSize,
-            ) = IntOffset(
-                (anchorBounds.right - popupContentSize.width).coerceIn(
-                    0,
-                    (windowSize.width - popupContentSize.width).coerceAtLeast(0),
-                ),
-                (anchorBounds.top - popupContentSize.height - gap).coerceAtLeast(0),
+        Box(
+            Modifier.heightIn(min = 30.dp)
+                .background(color.copy(alpha = if (active) .22f else .12f), CircleShape)
+                .border(1.dp, color.copy(alpha = if (active) .60f else .20f), CircleShape)
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                stringResource(R.string.speed_value, speedLabel(speed)),
+                color = color,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
             )
         }
     }
-    Popup(
-        popupPositionProvider = above,
-        onDismissRequest = onDismiss,
-        properties = PopupProperties(focusable = true),
+}
+
+@Composable
+private fun SpeedMenu(current: Float, onSelect: (Float) -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().clip(shape)
+            .background(ViewerColors.Sheet.copy(alpha = .94f))
+            .border(1.dp, Color.White.copy(alpha = .12f), shape).padding(4.dp),
     ) {
-        Column(
-            Modifier.width(132.dp).shadow(8.dp, RoundedCornerShape(14.dp))
-                .background(ViewerColors.Sheet, RoundedCornerShape(14.dp)).padding(vertical = 6.dp),
-        ) {
-            Text(
-                stringResource(R.string.speed),
-                Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                color = Color.White.copy(alpha = .56f),
-                style = MaterialTheme.typography.bodySmall,
-            )
+        // Equal cells grow to fit the widest label at the user's font scale.
+        // Only a strip wider than the viewport needs horizontal scrolling.
+        Row(Modifier.horizontalScroll(rememberScrollState()).widthIn(min = maxWidth).width(IntrinsicSize.Max)) {
             for (option in PlaybackSpeeds) {
+                val label = stringResource(R.string.speed_value, speedLabel(option))
                 val selected = option == current
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onSelect(option) }
-                        .semantics { this.selected = selected }.padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                val optionShape = RoundedCornerShape(10.dp)
+                val highlight = if (selected) {
+                    Modifier.background(Color(0xFF1D3550), optionShape)
+                        .border(1.dp, ViewerColors.Accent.copy(alpha = .35f), optionShape)
+                } else {
+                    Modifier
+                }
+                Box(
+                    Modifier.weight(1f).widthIn(min = 48.dp).heightIn(min = 48.dp)
+                        .clip(optionShape).then(highlight)
+                        .selectable(selected, role = Role.RadioButton) { onSelect(option) }
+                        .semantics { contentDescription = label }
+                        .padding(horizontal = 2.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        stringResource(R.string.speed_value, speedLabel(option)),
-                        Modifier.weight(1f),
+                        label,
                         color = if (selected) ViewerColors.Accent else Color.White,
-                        style = MaterialTheme.typography.bodyLarge,
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        softWrap = false,
                     )
-                    if (selected) {
-                        Icon(
-                            painterResource(R.drawable.ic_check),
-                            null,
-                            Modifier.size(20.dp),
-                            tint = ViewerColors.Accent,
-                        )
-                    }
                 }
             }
         }

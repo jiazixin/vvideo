@@ -9,7 +9,7 @@ import androidx.media3.common.Player
 import kotlinx.coroutines.delay
 
 /** One double tap seeks this far; taps within [SEEK_CHAIN_MS] add up. */
-internal const val SEEK_STEP_SECONDS = 10
+internal const val SEEK_STEP_SECONDS = 15
 internal const val SEEK_CHAIN_MS = 600L
 
 /**
@@ -33,7 +33,7 @@ internal class SeekChain {
         seconds = if (chained) seconds + SEEK_STEP_SECONDS else SEEK_STEP_SECONDS
         this.forward = forward
         lastTapMs = nowMs
-        return SEEK_STEP_SECONDS * 1000L * if (forward) 1 else -1
+        return seekStepMs(forward)
     }
 
     /** Clears the shown figure [SEEK_CHAIN_MS] after the last tap. */
@@ -48,6 +48,8 @@ internal class SeekChain {
         seconds = 0
     }
 }
+
+internal fun seekStepMs(forward: Boolean): Long = SEEK_STEP_SECONDS * if (forward) 1000L else -1000L
 
 /** Seeks by [offsetMs], kept inside the media. */
 internal fun Player.seekBy(offsetMs: Long) {
