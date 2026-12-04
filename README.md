@@ -114,7 +114,7 @@ HEIC/HEIF 照片（如 iPhone 拍摄的切块图）的尺寸、旋转和拍摄�
 
 推送 `vX.Y.Z` 形式的 tag 后，[发布工作流](.github/workflows/release.yml) 会在 [Releases](https://github.com/jiazixin/vvideo/releases) 生成：
 
-- `vvideo_<版本>_linux_amd64.tar.gz` 和 `vvideo_<版本>_linux_arm64.tar.gz` 仅包含服务端程序 `vvideo`、配置示例 `configs/config.example.yaml` 和 `LICENSE`。运行仍需上表的 FFmpeg。
+- `vvideo_<版本>_linux_amd64.tar.gz` 和 `vvideo_<版本>_linux_arm64.tar.gz` 仅包含服务端程序 `vvideo`、配置示例 `config.example.yaml` 和 `LICENSE`，三个文件都在包的根目录。解压后，将示例复制为 `config.local.yaml`，设置媒体目录和私密令牌，再运行 `./vvideo --config ./config.local.yaml`。运行仍需上表的 FFmpeg。
 - `vvideo_<版本>_android.apk`：正式签名的安卓应用。它与本地构建的 debug、profile、device 包签名不同，手机上已装开发构建时要先卸载才能安装，应用内的书签和设置会丢失。
 - `checksums.txt`：以上文件的 SHA-256。
 

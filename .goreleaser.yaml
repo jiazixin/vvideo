@@ -30,7 +30,8 @@ archives:
     name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     files:
       - LICENSE
-      - configs/config.example.yaml
+      - src: configs/config.example.yaml
+        strip_parent: true
 
 # The release workflow places the signed APK here before GoReleaser runs.
 checksum:

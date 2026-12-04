@@ -11,9 +11,9 @@ data: "data"                    # 数据目录，内含 data.sqlite 与扫描暂
 media:
   - "/mnt/media1"
 
-ignore:
-  - "/mnt/media1/@eaDir"
-  - "/mnt/media1/#recycle"
+# ignore:
+#   - "/mnt/media1/@eaDir"
+#   - "/mnt/media1/#recycle"
 
 scan:
   cron: "0 */6 * * *"           # 五段式：分 时 日 月 周；按服务端时区，留空关闭定时扫描
