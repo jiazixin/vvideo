@@ -79,7 +79,7 @@ internal val ServerGradient: Brush = AvatarGradients[5]
 internal val LocalVVColors = staticCompositionLocalOf { NightBlue }
 
 @Composable
-internal fun VVideoTheme(mode: ThemeMode = ThemeMode.System, content: @Composable () -> Unit) {
+internal fun AppTheme(mode: ThemeMode = ThemeMode.System, content: @Composable () -> Unit) {
     val dark = when (mode) {
         ThemeMode.System -> isSystemInDarkTheme()
         ThemeMode.Dark -> true

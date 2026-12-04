@@ -46,7 +46,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import coil3.ImageLoader
 import dev.vvideo.R
-import dev.vvideo.app.VVideoApplication
+import dev.vvideo.app.MediaApplication
 import dev.vvideo.data.cache.CacheCoordinator
 import dev.vvideo.data.settings.Connection
 import dev.vvideo.feature.library.LibraryRoute
@@ -83,7 +83,7 @@ private class DetailsRequest(val item: Media, val pathLabel: String)
 
 @OptIn(ExperimentalActivityApi::class)
 @Composable
-internal fun VVideoRoot(application: VVideoApplication, onInteraction: (Boolean) -> Unit) {
+internal fun AppRoot(application: MediaApplication, onInteraction: (Boolean) -> Unit) {
     val graph = application.graph
     val ready by application.ready.collectAsStateWithLifecycle()
     val failure by application.failure.collectAsStateWithLifecycle()

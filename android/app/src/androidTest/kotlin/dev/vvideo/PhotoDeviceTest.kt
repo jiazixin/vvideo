@@ -14,7 +14,7 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiSelector
 import androidx.test.uiautomator.Until
 import dev.vvideo.app.MainActivity
-import dev.vvideo.app.VVideoApplication
+import dev.vvideo.app.MediaApplication
 import dev.vvideo.feature.library.LibraryViewModel
 import dev.vvideo.model.MediaKind
 import dev.vvideo.model.Sort
@@ -38,7 +38,7 @@ import java.io.File
 @RunWith(AndroidJUnit4::class)
 class PhotoDeviceTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
-    private val app get() = instrumentation.targetContext.applicationContext as VVideoApplication
+    private val app get() = instrumentation.targetContext.applicationContext as MediaApplication
     private suspend fun connect(): dev.vvideo.data.settings.Connection {
         withTimeout(15000) { app.ready.first { it } }
         val config = withContext(Dispatchers.IO) {
@@ -134,7 +134,7 @@ class PhotoDeviceTest {
             val after = checkNotNull(device.findObject(cell)).visibleBounds
             assertEquals("album moved after returning from the viewer", before, after)
             Log.i(
-                "VVideoValidation",
+                "vvideoValidation",
                 "album_end_position_kept=true fixture=${last.name} bounds=$after",
             )
         } finally {
@@ -228,7 +228,7 @@ class PhotoDeviceTest {
                 enlarged > normal * 1.5,
             )
             Log.i(
-                "VVideoValidation",
+                "vvideoValidation",
                 "photo_zoom_open fixture=${image.name} normal=$normal enlarged=$enlarged bounds=${photo.visibleBounds}",
             )
             assertTrue(
@@ -242,7 +242,7 @@ class PhotoDeviceTest {
             )
             delay(500)
             val reduced = coloredPixels()
-            Log.i("VVideoValidation", "photo_zoom_close enlarged=$enlarged reduced=$reduced")
+            Log.i("vvideoValidation", "photo_zoom_close enlarged=$enlarged reduced=$reduced")
             assertTrue(
                 "pinch did not reduce rendered image: $enlarged -> $reduced",
                 reduced < enlarged * .85,
@@ -313,7 +313,7 @@ class PhotoDeviceTest {
                 restored < wide * .85,
             )
             Log.i(
-                "VVideoValidation",
+                "vvideoValidation",
                 "photo_paging next=${following.name} paging_axis_pinch_pixels=$wide restored_pixels=$restored",
             )
             checkNotNull(device.wait(Until.findObject(By.desc("媒体详情")), 3000)).click()
@@ -325,7 +325,7 @@ class PhotoDeviceTest {
             assertEquals(directory, library.state.value.directory?.id)
             assertTrue(device.hasObject(By.text("large")))
             Log.i(
-                "VVideoValidation",
+                "vvideoValidation",
                 "photo_original_pinch_return=true fixture=${image.name} " +
                     "dimensions=${image.width}x${image.height} normal_pixels=$normal " +
                     "enlarged_pixels=$enlarged reduced_pixels=$reduced",

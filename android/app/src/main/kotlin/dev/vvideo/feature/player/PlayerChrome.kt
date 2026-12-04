@@ -2,17 +2,15 @@ package dev.vvideo.feature.player
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -23,6 +21,7 @@ import dev.vvideo.R
 import dev.vvideo.model.Media
 import dev.vvideo.ui.component.ActionIcon
 import dev.vvideo.ui.component.TimeLabels
+import dev.vvideo.ui.component.TitleAlignedTopBar
 import dev.vvideo.ui.theme.LocalDispatchers
 import kotlinx.coroutines.withContext
 
@@ -52,35 +51,40 @@ internal fun PlayerChrome(item: Media?, onBack: () -> Unit, onDetails: () -> Uni
             }.orEmpty()
         }
     }
-    Row(
-        modifier.fillMaxWidth().background(TopViewerGradient).statusBarsPadding()
+    TitleAlignedTopBar(
+        modifier = modifier.background(TopViewerGradient).statusBarsPadding()
             .padding(start = 4.dp, end = 4.dp, bottom = 32.dp).heightIn(min = 56.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ActionIcon(R.drawable.ic_back, R.string.back, onBack, tint = Color.White)
-        Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-            Text(
-                item?.name.orEmpty(),
-                color = Color.White,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            // Always laid out, so the name does not shift while the time is formatted.
-            Text(
-                time,
-                color = Color.White.copy(alpha = .72f),
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 1,
-            )
-        }
-        if (item != null) {
-            ActionIcon(
-                R.drawable.ic_info,
-                R.string.media_details,
-                onDetails,
-                tint = Color.White,
-            )
-        }
-    }
+        navigation = {
+            ActionIcon(R.drawable.ic_back, R.string.back, onBack, Modifier.size(48.dp), tint = Color.White)
+        },
+        title = { line ->
+            Column(Modifier.padding(horizontal = 8.dp)) {
+                Text(
+                    item?.name.orEmpty(),
+                    modifier = line,
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    time,
+                    color = Color.White.copy(alpha = .72f),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                )
+            }
+        },
+        actions = {
+            if (item != null) {
+                ActionIcon(
+                    R.drawable.ic_info,
+                    R.string.media_details,
+                    onDetails,
+                    Modifier.size(48.dp),
+                    tint = Color.White,
+                )
+            }
+        },
+    )
 }

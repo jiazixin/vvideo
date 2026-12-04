@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-class VVideoApplication : Application() {
+class MediaApplication : Application() {
     internal val graph by lazy { AppGraph(this) }
     private val _ready = MutableStateFlow(false)
     val ready = _ready.asStateFlow()

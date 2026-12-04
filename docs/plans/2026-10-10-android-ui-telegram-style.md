@@ -1,6 +1,6 @@
-# VVideo 安卓 UI 重设计规范（频道式媒体浏览）
+# vvideo 安卓 UI 重设计规范（频道式媒体浏览）
 
-日期：2026-10-10（Asia/Shanghai）。状态：**设计方案，待实施**。视觉稿见 Claude 设计画布“VVideo 安卓 UI 设计”（14 个画板：首页、文件夹流、菜单、排序、子文件夹、播放器三态、首次连接、设置、存储用量、浅色两张、设计令牌与组件）。
+日期：2026-10-10（Asia/Shanghai）。状态：**设计方案，待实施**。视觉稿见 Claude 设计画布“vvideo 安卓 UI 设计”（14 个画板：首页、文件夹流、菜单、排序、子文件夹、播放器三态、首次连接、设置、存储用量、浅色两张、设计令牌与组件）。
 
 本文替代 [2026-10-09 UI 改版方案](2026-10-09-android-ui-redesign.md) 中的**视觉、布局与交互部分**（绿色主题、文件夹行样式、相册表现、播放器控件、设置布局）。产品行为与性能门槛仍以 [DESIGN.md](../DESIGN.md) 为准：十项相册、排序语义、锚点恢复、单播放器复用、缓存预算、高刷验收都不变。本文没有任何数值是实测结果。
 
@@ -10,7 +10,7 @@
 
 旧界面的问题不是某个颜色，而是缺一个“心智模型”：文件夹像文件管理器，相册是一堆没有时间感的彩色块，播放器是默认控件。Telegram 的媒体体验好，是因为它把一切放进三个熟悉的层级。本设计直接借用这个结构（只借交互模式，不使用 Telegram 的名称、图标与品牌元素）：
 
-| Telegram | VVideo | 说明 |
+| Telegram | vvideo | 说明 |
 | --- | --- | --- |
 | 会话列表 | **首页**：置顶的媒体库 | 圆形字母头像；2026-10-20 起首页不再列出最近浏览的文件夹 |
 | 频道 / 聊天 | **文件夹页**：消息流式的相册 | 每组十项 = 一条“相册消息”，日期胶囊分隔 |
@@ -37,7 +37,7 @@
 未配置连接 → 首次连接（唯一入口）
 ```
 
-- 路由在现有 `VVideoRoot` 的 `route` 字符串上扩展：`library`（首页与文件夹共用 `LibraryViewModel`）、`video`、`photo`、`settings`、`storage`、`connection`。
+- 路由在现有 `AppRoot` 的 `route` 字符串上扩展：`library`（首页与文件夹共用 `LibraryViewModel`）、`video`、`photo`、`settings`、`storage`、`connection`。
 - 返回规则沿用旧方案：先关面板/菜单 → 离开播放器、设置 → 文件夹返回父级 → 媒体库根返回首页 → 首页才退出应用。**变化点**：媒体库根目录返回的是“首页”，首页只列媒体库。
 - 冷启动仍恢复最近目录（`Connection.lastDirectory`），返回键从那里回到首页。
 
@@ -158,7 +158,7 @@
 ### 3.6 Compose 落地
 
 ```kotlin
-// ui/theme/VVideoTheme.kt
+// ui/theme/AppTheme.kt
 @Immutable
 data class VVColors(
     val bgPage: Color, val bgSurface: Color, val bgRaised: Color, val bgInput: Color,
@@ -200,7 +200,7 @@ val LocalVV = staticCompositionLocalOf { NightBlue }
 enum class ThemeMode { System, Light, Dark }
 
 @Composable
-fun VVideoTheme(mode: ThemeMode, content: @Composable () -> Unit) {
+fun AppTheme(mode: ThemeMode, content: @Composable () -> Unit) {
     val dark = when (mode) { ThemeMode.System -> isSystemInDarkTheme(); ThemeMode.Dark -> true; ThemeMode.Light -> false }
     val c = if (dark) NightBlue else Day
     val scheme = (if (dark) darkColorScheme() else lightColorScheme()).copy(
@@ -226,11 +226,11 @@ fun VVideoTheme(mode: ThemeMode, content: @Composable () -> Unit) {
 
 **结构**：顶栏 → 媒体库（置顶）。一个 `LazyColumn`。2026-10-20 起首页不再显示“最近浏览”分组；`visitedAt` 等访问记录仍写入 Room，用于冷启动时为上次目录提供占位，长按移除入口随之取消。
 
-- **顶栏**：左侧标题 `VVideo`（`titleAppBar`），右侧 ⚙ 设置。标题按真实连接状态替换，左侧加 16dp 转圈：
+- **顶栏**：左侧标题 `vvideo`（`titleAppBar`），右侧 ⚙ 设置。标题按真实连接状态替换，左侧加 16dp 转圈：
   - 正在请求 `/v1/libraries` 且无数据 → “连接中…”
   - 网络失败（`errorStatus == 0`）→ “等待网络…”，点标题重试
   - 401 → “凭据无效”，`warn` 色，点标题进入修改连接
-  - 其他正常 → `VVideo`；正常状态和请求进行中标题不可点击，重试同一连接时保留已显示的媒体库列表
+  - 其他正常 → `vvideo`；正常状态和请求进行中标题不可点击，重试同一连接时保留已显示的媒体库列表
 - **媒体库行**（置顶）：底色 `pinnedRow`；字母头像 52；主标题库名；右上角置顶图标 16（`textTertiary`）；副标题前 7dp 圆点：
   - `healthy=true` → 绿点 + “在线”
   - `healthy=false` → 黄点 + “离线 · 显示保留的索引”，整行文字 `warn`
@@ -373,7 +373,7 @@ fun VVideoTheme(mode: ThemeMode, content: @Composable () -> Unit) {
 - **连接**：服务地址（右侧 `host:port`）→ 修改连接；访问令牌（右侧 `••••••` + 末 4 位）→ 修改连接；重新检测连接（点后头部状态变“连接中…”）。
 - **存储**：存储用量（右侧“2.31 GB / 5 GB”）→ 存储页。
 - **显示**：主题（右侧当前值，`accentText`）→ 单选对话框“跟随系统 / 浅色 / 深色”；文件夹默认视图（P2，网格未做前隐藏）。
-- 底部居中小字：“VVideo <versionName> · 仅限局域网”。
+- 底部居中小字：“vvideo <versionName> · 仅限局域网”。
 - 行：高 52，左侧 24dp 线性图标（`textSecondary`），标题 16，右侧值 15 `textSecondary`。
 
 ### 4.10 存储用量（画板 11）
@@ -414,7 +414,7 @@ fun VVideoTheme(mode: ThemeMode, content: @Composable () -> Unit) {
 
 | key | 文案 |
 | --- | --- |
-| `home_title` | VVideo |
+| `home_title` | vvideo |
 | `status_connecting` | 连接中… |
 | `status_waiting_network` | 等待网络… |
 | `status_bad_token` | 凭据无效 |
@@ -480,7 +480,7 @@ fun VVideoTheme(mode: ThemeMode, content: @Composable () -> Unit) {
    @Query("SELECT * FROM bookmarks WHERE connection=:c AND hiddenFromRecent=0 AND name!='' ORDER BY visitedAt DESC LIMIT 30")
    fun recent(c: String): Flow<List<BookmarkEntity>>
    ```
-2. **主题模式**：`SettingsRepository` 增加 DataStore 键 `theme`（system/light/dark），`MainActivity` 读取后传给 `VVideoTheme`；系统栏图标明暗跟随实际主题与路由。
+2. **主题模式**：`SettingsRepository` 增加 DataStore 键 `theme`（system/light/dark），`MainActivity` 读取后传给 `AppTheme`；系统栏图标明暗跟随实际主题与路由。
 3. **媒体类型标签**：`LibraryViewModel` 增加 `kind` 状态，`open/page` 透传。
 4. **打开查看器的共享元素动画**。
 
@@ -508,8 +508,8 @@ fun VVideoTheme(mode: ThemeMode, content: @Composable () -> Unit) {
 
 | 步骤 | 文件 | 内容 |
 | --- | --- | --- |
-| 1 | `ui/theme/VVideoTheme.kt` | 换成 3.6 的 `VVColors` / `VVTypography` / `VVDimens`；删除绿色 scheme |
-| 2 | `app/MainActivity.kt`、`app/navigation/VVideoRoot.kt` | 主题模式、系统栏、路由 `storage`/`connection`、页面切换动画（`AnimatedContent`） |
+| 1 | `ui/theme/AppTheme.kt` | 换成 3.6 的 `VVColors` / `VVTypography` / `VVDimens`；删除绿色 scheme |
+| 2 | `app/MainActivity.kt`、`app/navigation/AppRoot.kt` | 主题模式、系统栏、路由 `storage`/`connection`、页面切换动画（`AnimatedContent`） |
 | 3 | `ui/component/` | `LetterAvatar`、`VVButton`、`Bulletin`、`OfflineBanner`、`EmptyState`、`VVBottomSheet` |
 | 4 | `feature/library/` | 把 `LibraryScreen.kt` 拆成 `HomeScreen.kt`、`FolderScreen.kt`、`AlbumBubble.kt`、`FolderSheets.kt`（排序/子文件夹/信息）、`TimeLabels.kt`；`LibraryViewModel` 增加 `kind`、`jumpToStart()`、`Album.dateLabel/timeLabel`；列表 key 化 |
 | 5 | `data/library/local/Bookmarks.kt` | v2 迁移、`recent()`、`hide()` |

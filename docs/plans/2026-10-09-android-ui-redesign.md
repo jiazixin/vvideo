@@ -1,4 +1,4 @@
-# VVideo 安卓 UI 改版实施方案
+# vvideo 安卓 UI 改版实施方案
 
 > 视觉部分已由 [2026-10-10 安卓 UI 重设计规范](2026-10-10-android-ui-telegram-style.md) 替代；本文保留为历史实施与验证记录，不作为当前颜色、布局和控件规范。
 
@@ -222,8 +222,8 @@ flowchart TD
 
 | 阶段 | 已有位置 | 工作内容 |
 | --- | --- | --- |
-| 1 主题与系统栏 | [VVideoTheme.kt](../../android/app/src/main/kotlin/dev/vvideo/ui/theme/VVideoTheme.kt)、[MainActivity.kt](../../android/app/src/main/kotlin/dev/vvideo/app/MainActivity.kt) | 补齐成对颜色、字体/尺寸；统一系统栏与边衬。真实复用的 token 放 `ui/theme/` |
-| 2 导航与目录状态 | [VVideoRoot.kt](../../android/app/src/main/kotlin/dev/vvideo/app/navigation/VVideoRoot.kt)、[LibraryViewModel.kt](../../android/app/src/main/kotlin/dev/vvideo/feature/library/LibraryViewModel.kt) | 系统返回、父级返回、目录与设置恢复；按项目类型处理列表锚点；补齐目录分页回取 |
+| 1 主题与系统栏 | [AppTheme.kt](../../android/app/src/main/kotlin/dev/vvideo/ui/theme/AppTheme.kt)、[MainActivity.kt](../../android/app/src/main/kotlin/dev/vvideo/app/MainActivity.kt) | 补齐成对颜色、字体/尺寸；统一系统栏与边衬。真实复用的 token 放 `ui/theme/` |
+| 2 导航与目录状态 | [AppRoot.kt](../../android/app/src/main/kotlin/dev/vvideo/app/navigation/AppRoot.kt)、[LibraryViewModel.kt](../../android/app/src/main/kotlin/dev/vvideo/feature/library/LibraryViewModel.kt) | 系统返回、父级返回、目录与设置恢复；按项目类型处理列表锚点；补齐目录分页回取 |
 | 3 文件夹与相册 | [LibraryScreen.kt](../../android/app/src/main/kotlin/dev/vvideo/feature/library/LibraryScreen.kt)、[AlbumLayoutCalculator.kt](../../android/app/src/main/kotlin/dev/vvideo/feature/library/album/AlbumLayoutCalculator.kt) | 文件夹纵向行、相册层级、最小可读卡片与时长标记、占位/重试。专属组件留在 `feature/library/` |
 | 4 数据状态 | [LibraryApi.kt](../../android/app/src/main/kotlin/dev/vvideo/data/library/remote/LibraryApi.kt)、[PageWindow.kt](../../android/app/src/main/kotlin/dev/vvideo/data/library/PageWindow.kt)、[Bookmarks.kt](../../android/app/src/main/kotlin/dev/vvideo/data/library/local/Bookmarks.kt) | 按实际需要区分错误、协调取消与版本、保持有界窗口和恢复；不为 UI 复制整库 |
 | 5 查看媒体 | [PlayerScreen.kt](../../android/app/src/main/kotlin/dev/vvideo/feature/player/PlayerScreen.kt)、[PlayerViewModel.kt](../../android/app/src/main/kotlin/dev/vvideo/feature/player/PlayerViewModel.kt)、[MediaDetails.kt](../../android/app/src/main/kotlin/dev/vvideo/feature/player/MediaDetails.kt) | 轻量控件、显隐/拖动状态、原图失败恢复；保持媒体会话与 UI 职责边界 |

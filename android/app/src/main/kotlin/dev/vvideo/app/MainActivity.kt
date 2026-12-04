@@ -9,10 +9,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import dev.vvideo.app.navigation.VVideoRoot
+import dev.vvideo.app.navigation.AppRoot
 import dev.vvideo.model.ThemeMode
+import dev.vvideo.ui.theme.AppTheme
 import dev.vvideo.ui.theme.LocalDispatchers
-import dev.vvideo.ui.theme.VVideoTheme
 
 /**
  * How long the highest refresh rate stays requested after scrolling stops. Without
@@ -23,7 +23,7 @@ import dev.vvideo.ui.theme.VVideoTheme
 private const val REFRESH_HOLD_MS = 1500L
 
 /** Marks interaction in Perfetto traces; the frame measurement tools look for this name. */
-private const val SCROLL_TRACE_SECTION = "VVideoScroll"
+private const val SCROLL_TRACE_SECTION = "vvideoScroll"
 private const val SCROLL_TRACE_COOKIE = 1
 
 class MainActivity : ComponentActivity() {
@@ -35,10 +35,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val app = application as VVideoApplication
+            val app = application as MediaApplication
             val theme by app.graph.settings.theme.collectAsStateWithLifecycle(initialValue = ThemeMode.System)
             CompositionLocalProvider(LocalDispatchers provides app.graph.dispatchers) {
-                VVideoTheme(theme) { VVideoRoot(app, ::interaction) }
+                AppTheme(theme) { AppRoot(app, ::interaction) }
             }
         }
     }

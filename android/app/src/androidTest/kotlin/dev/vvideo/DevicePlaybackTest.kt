@@ -16,7 +16,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import dev.vvideo.app.MainActivity
-import dev.vvideo.app.VVideoApplication
+import dev.vvideo.app.MediaApplication
 import dev.vvideo.core.media.playback.PlaybackSession
 import dev.vvideo.data.library.PageEdge
 import dev.vvideo.data.library.local.BookmarkEntity
@@ -59,7 +59,7 @@ import java.util.concurrent.atomic.AtomicReference
 @RunWith(AndroidJUnit4::class)
 class DevicePlaybackTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
-    private val application get() = instrumentation.targetContext.applicationContext as VVideoApplication
+    private val application get() = instrumentation.targetContext.applicationContext as MediaApplication
     private suspend fun connection(): Connection {
         withTimeout(15000) { application.ready.first { it } }
         val j = withContext(Dispatchers.IO) {
@@ -163,7 +163,7 @@ class DevicePlaybackTest {
                     assertFalse("fixture ${item.name} playback failed", frame.error)
                     assertEquals(item.playback(c).cacheKey, frame.id)
                     Log.i(
-                        "VVideoValidation",
+                        "vvideoValidation",
                         "matrix=${item.name} first_frame_ms=${SystemClock.elapsedRealtime() - began} " +
                             "decoder=${decoder.get()}",
                     )
@@ -385,7 +385,7 @@ class DevicePlaybackTest {
                         "Visit must still be pending when paging succeeds",
                         release.isCompleted,
                     )
-                    Log.i("VVideoValidation", "paging_during_visit=$name")
+                    Log.i("vvideoValidation", "paging_during_visit=$name")
                 } finally {
                     release.complete(Unit)
                     withContext(Dispatchers.Main) { store.clear() }
@@ -438,7 +438,7 @@ class DevicePlaybackTest {
                 first,
                 vm.state.value.albums.first().items.first().id,
             )
-            Log.i("VVideoValidation", "ui_window_crossed_after_swipes=$swipes")
+            Log.i("vvideoValidation", "ui_window_crossed_after_swipes=$swipes")
             delay(800)
             saved = graph.database.bookmarks().get(c.id, large.id)
             assertTrue(saved?.anchor?.isNotEmpty() == true)
@@ -451,7 +451,7 @@ class DevicePlaybackTest {
             "ON_STOP anchor must remain inside the deep window",
             saved?.anchor in deepWindowIds,
         )
-        Log.i("VVideoValidation", "stop_flushed_newer_anchor=${beforeStop != saved?.anchor}")
+        Log.i("vvideoValidation", "stop_flushed_newer_anchor=${beforeStop != saved?.anchor}")
         launchActivity().use { scenario ->
             delay(500)
             lateinit var vm: dev.vvideo.feature.library.LibraryViewModel
@@ -469,7 +469,7 @@ class DevicePlaybackTest {
             )
             assertTrue(restored.albums.sumOf { it.items.size } <= 300)
             Log.i(
-                "VVideoValidation",
+                "vvideoValidation",
                 "ui_window_restored=true retained_items=${restored.albums.sumOf { it.items.size }}",
             )
             val firstPage = graph.api.page(
@@ -491,7 +491,7 @@ class DevicePlaybackTest {
                 if (step % 20 == 0) {
                     val s = vm.state.value
                     Log.i(
-                        "VVideoValidation",
+                        "vvideoValidation",
                         "reverse_step=$step first=${s.albums.first().items.first().name} " +
                             "last=${s.albums.last().items.last().name} previous=${s.hasPrevious} " +
                             "busy=${s.pageBusy} error=${s.error}",
@@ -512,7 +512,7 @@ class DevicePlaybackTest {
             )
             withTimeout(10000) { vm.state.first { it.albums.firstOrNull()?.items?.firstOrNull()?.id == firstPage } }
             assertTrue(vm.state.value.albums.sumOf { it.items.size } <= 300)
-            Log.i("VVideoValidation", "ui_window_reverse_to_start=true")
+            Log.i("vvideoValidation", "ui_window_reverse_to_start=true")
         }
     }
 
@@ -545,7 +545,7 @@ class DevicePlaybackTest {
             withTimeout(10000) { vm.state.first { it.items.firstOrNull()?.id == videos.first().id && it.endReached } }
             assertEquals(videos.map { it.id }, vm.state.value.items.map { it.id })
             Log.i(
-                "VVideoValidation",
+                "vvideoValidation",
                 "both_edges_previous_loaded=true opened_items=$opened total=${videos.size}",
             )
         } finally {
@@ -614,7 +614,7 @@ class DevicePlaybackTest {
             }
             val current = withTimeout(10000) { vm.state.first { it.items.isNotEmpty() } }
             assertTrue(current.items.all { it.directoryId == root })
-            Log.i("VVideoValidation", "feed_window_reverse_and_cancel=true")
+            Log.i("vvideoValidation", "feed_window_reverse_and_cancel=true")
         } finally {
             withContext(Dispatchers.Main) { vm.leave() }
         }
@@ -670,7 +670,7 @@ class DevicePlaybackTest {
             val after = graph.database.bookmarks().get(c.id, root)
             assertEquals(bookmark?.copy(savedAt = after?.savedAt ?: 0), after)
             assertEquals(c.address, graph.settings.connection.first().address)
-            Log.i("VVideoValidation", "disk_reopen_budget_1_5_10_clear=true")
+            Log.i("vvideoValidation", "disk_reopen_budget_1_5_10_clear=true")
         } finally {
             graph.cache.configure(originalBudget)
             graph.settings.setBudget(originalBudget)
@@ -734,7 +734,7 @@ class DevicePlaybackTest {
             val session = active()
             assertFalse(withTimeout(15000) { session.state.first { it.firstFrame || it.error } }.error)
             Log.i(
-                "VVideoValidation",
+                "vvideoValidation",
                 "ui_click_first_frame_ms=${SystemClock.elapsedRealtime() - began}",
             )
             checkNotNull(
@@ -762,7 +762,7 @@ class DevicePlaybackTest {
                     5000,
                 ),
             ).click()
-            Log.i("VVideoValidation", "real_ui_time_source_details=true")
+            Log.i("vvideoValidation", "real_ui_time_source_details=true")
             checkNotNull(
                 device.wait(
                     androidx.test.uiautomator.Until.findObject(
@@ -809,7 +809,7 @@ class DevicePlaybackTest {
                     delay(30)
                 }
             }
-            Log.i("VVideoValidation", "real_ui_pause_resume_seek=true")
+            Log.i("vvideoValidation", "real_ui_pause_resume_seek=true")
             // Exercise the UI controls and tap gestures against the same session.
             val speedSelector = androidx.test.uiautomator.By.desc("播放速度")
             for (expected in listOf(1.5f, 2f, .5f, 1f, 1.5f)) {
@@ -919,7 +919,7 @@ class DevicePlaybackTest {
                 assertSame(session, active())
             }
             withContext(Dispatchers.Main) { session.player.play() }
-            Log.i("VVideoValidation", "ui_speed_hold_double_tap_orientation=true")
+            Log.i("vvideoValidation", "ui_speed_hold_double_tap_orientation=true")
             for (reverse in listOf(false, true)) {
                 repeat(12) {
                     device.swipe(
@@ -969,7 +969,7 @@ class DevicePlaybackTest {
             device.pressBack()
             delay(800)
             assertTrue(library.state.value.directory?.id == root)
-            Log.i("VVideoValidation", "ui_video_forward_reverse_version_match=true")
+            Log.i("vvideoValidation", "ui_video_forward_reverse_version_match=true")
         }
     }
 
@@ -1058,7 +1058,7 @@ class DevicePlaybackTest {
                 val elapsed = SystemClock.elapsedRealtime() - began
                 record(phase, round, item, "first_frame_ms", elapsed)
                 Log.i(
-                    "VVideoValidation",
+                    "vvideoValidation",
                     "cache_phase=$phase round=$round fixture=${item.name} first_frame_ms=$elapsed",
                 )
                 return elapsed
@@ -1106,7 +1106,7 @@ class DevicePlaybackTest {
                         .put("cached_bytes_before_seek", cached).put("source_size", item.size)
                 }
                 Log.i(
-                    "VVideoValidation",
+                    "vvideoValidation",
                     "cache_phase=$phase round=$round fixture=${item.name} seek_ready_ms=$elapsed",
                 )
             }
@@ -1232,7 +1232,7 @@ class DevicePlaybackTest {
                     (field.get(graph.cache) as Set<*>).isEmpty(),
                 )
             }
-            Log.i("VVideoValidation", "session_creation_cancel_released=true")
+            Log.i("vvideoValidation", "session_creation_cancel_released=true")
         } finally {
             unblock.countDown()
             scope.cancel()
@@ -1262,7 +1262,7 @@ class DevicePlaybackTest {
         val result = withTimeout(5000) { vm.state.first { it.message != null && !it.busy } }
         assertEquals(dev.vvideo.feature.settings.SettingsMessage.InvalidAddress, result.message)
         assertEquals(before, graph.settings.connection.first())
-        Log.i("VVideoValidation", "invalid_connection_preserved_and_correct_error=true")
+        Log.i("vvideoValidation", "invalid_connection_preserved_and_correct_error=true")
     }
 
     @Test
@@ -1285,7 +1285,7 @@ class DevicePlaybackTest {
                                 testLoader,
                                 create = {
                                     graph.cache.session().also {
-                                        Log.i("VVideoValidation", "route_test_created=true")
+                                        Log.i("vvideoValidation", "route_test_created=true")
                                         visible.value = false
                                     }
                                 },
@@ -1329,7 +1329,7 @@ class DevicePlaybackTest {
                     "route disposed before session recomposition retained a player",
                     released,
                 )
-                Log.i("VVideoValidation", "route_dispose_before_recomposition_released=true")
+                Log.i("vvideoValidation", "route_dispose_before_recomposition_released=true")
             }
         } finally {
             withContext(NonCancellable) { graph.cache.configure(c.budget) }
@@ -1418,7 +1418,7 @@ class DevicePlaybackTest {
                     delay(30)
                 }
             }
-            Log.i("VVideoValidation", "unsupported_ui_error_and_recovery=true")
+            Log.i("vvideoValidation", "unsupported_ui_error_and_recovery=true")
             device.pressBack()
         }
     }
@@ -1551,7 +1551,7 @@ class DevicePlaybackTest {
                 }
                 cycles++
                 Log.i(
-                    "VVideoValidation",
+                    "vvideoValidation",
                     "ui_soak_cycle=$cycles cache_bytes=${graph.cache.usage().video}",
                 )
             }
@@ -1611,7 +1611,7 @@ class DevicePlaybackTest {
                     index++
                     if (index % 12 == 0) {
                         Log.i(
-                            "VVideoValidation",
+                            "vvideoValidation",
                             "soak_cycle=$index cache_bytes=${graph.cache.usage().video}",
                         )
                     }

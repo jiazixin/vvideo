@@ -50,11 +50,12 @@ def analyze(trace, processor, output, layer):
     # OEM trace thread names can be absent: unique app DrawFrame TID identifies
     # RenderThread; ambiguous traces fail instead of silently mixing threads.
     condition = "layer_name GLOB '" + layer.replace("'", "''") + "' AND layer_name NOT LIKE '%Bounds for%'"
+    # Historical captures use different capitalization for the same scroll section.
     sql = f'''SELECT 'ui' kind,s.name,s.ts,s.dur,thread.tid FROM slice s JOIN thread_track t ON s.track_id=t.id JOIN thread USING(utid) JOIN process USING(upid) WHERE process.name='{PACKAGE}' AND thread.tid=process.pid AND s.name LIKE 'Choreographer#doFrame%' AND s.name NOT LIKE '%resynced%'
 UNION ALL SELECT 'rt',s.name,s.ts,s.dur,thread.tid FROM slice s JOIN thread_track t ON s.track_id=t.id JOIN thread USING(utid) JOIN process USING(upid) WHERE process.name='{PACKAGE}' AND thread.tid!=process.pid AND s.name LIKE 'DrawFrame%'
 UNION ALL SELECT 'actual',a.name,a.ts,a.dur,0 FROM actual_frame_timeline_slice a JOIN process USING(upid) WHERE process.name='{PACKAGE}' AND {condition}
 UNION ALL SELECT 'expected',e.name,e.ts,e.dur,0 FROM expected_frame_timeline_slice e JOIN process USING(upid) WHERE process.name='{PACKAGE}'
-UNION ALL SELECT 'scroll',name,ts,dur,0 FROM slice WHERE name='VVideoScroll' ORDER BY ts;'''
+UNION ALL SELECT 'scroll',name,ts,dur,0 FROM slice WHERE lower(name)=lower('vvideoScroll') ORDER BY ts;'''
     query = output.with_suffix('.sql')
     query.write_text(sql)
     result = subprocess.run([str(processor), 'query', '-f', str(query), str(trace)], check=True, capture_output=True, text=True, timeout=90)

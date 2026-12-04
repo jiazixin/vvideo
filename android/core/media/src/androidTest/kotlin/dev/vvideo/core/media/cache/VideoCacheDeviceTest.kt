@@ -56,7 +56,7 @@ class VideoCacheDeviceTest {
                 fill("fixture:third", 3)
                 assertEquals(0L, cache.bytesFor("fixture:new-version"))
                 assertTrue(cache.bytes() <= 64 * 1024L)
-                Log.i("VVideoValidation", "isolated_lru_version_reopen=true")
+                Log.i("vvideoValidation", "isolated_lru_version_reopen=true")
             } finally {
                 cache.close(true)
                 withContext(Dispatchers.IO) { directory.deleteRecursively() }

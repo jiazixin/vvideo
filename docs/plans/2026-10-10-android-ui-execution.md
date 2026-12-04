@@ -10,7 +10,7 @@
 
 ## 顺序与检查点
 
-1. 主题：`ui/theme/VVideoTheme.kt`、SettingsRepository、MainActivity、VVideoRoot、styles.xml。完整阶段命令已通过。
+1. 主题：`ui/theme/AppTheme.kt`、SettingsRepository、MainActivity、AppRoot、styles.xml。完整阶段命令已通过。
 2. 通用组件：LetterAvatar、VVButton、Bulletin、OfflineBanner、EmptyState、VVBottomSheet；头像算法测试。
 3. 首页/文件夹：HomeScreen、FolderScreen、AlbumBubble、FolderSheets、TimeLabels、LibraryViewModel；日期分隔与 key/锚点测试；真机滚动自查。
 4. 播放/照片：PlayerChrome、SeekBar、GestureLayer、MediaDetails；保留会话生命周期并验证翻页、速度、手势与缩放。
@@ -63,7 +63,7 @@ android/gradlew -p android :app:assembleProfile :benchmark:assembleProfile
 
 | 阶段 | 文件与实现 |
 | --- | --- |
-| 1 主题 | `ui/theme/VVideoTheme.kt`、`AnimationSettings.kt`、`data/settings/SettingsRepository.kt`、`app/MainActivity.kt`、`app/navigation/VVideoRoot.kt`、values/values-night styles：Day/Night、系统/浅/深持久化、实际主题系统栏、动画开关。 |
+| 1 主题 | `ui/theme/AppTheme.kt`、`AnimationSettings.kt`、`data/settings/SettingsRepository.kt`、`app/MainActivity.kt`、`app/navigation/AppRoot.kt`、values/values-night styles：Day/Night、系统/浅/深持久化、实际主题系统栏、动画开关。 |
 | 2 组件 | `ui/component/LetterAvatar.kt`、`VVComponents.kt`：头像、三种按钮、Bulletin、离线横幅、空态、底部面板。 |
 | 3 首页与目录 | `LibraryScreen.kt` 作为 route；`HomeScreen.kt`、`FolderScreen.kt`、`MediaTabs.kt`、`AlbumBubble.kt`、`FolderSheets.kt`、`TimeLabels.kt`、`LibraryKeys.kt`、`LibraryViewModel.kt`：固定子文件夹条、十媒体气泡、日期、稳定 key、筛选、排序、回顶、最近浏览。 |
 | 4 查看器 | `PlayerScreen.kt`、`PlayerChrome.kt`、`SeekBar.kt`、`GestureLayer.kt`、`MediaDetails.kt`、`PlayerViewModel.kt`、Manifest：单 Surface、250ms 进度子树、tap/hold、倍速、横屏、详情、照片双击及共享淡入降级。 |
@@ -146,7 +146,7 @@ BUILD FAILED in 3s
 Execution failed for task ':app:lintDebug'.
 > Lint found errors in the project; aborting build.
 Lint found 1 error, 102 warnings. First failure:
-/Users/k/Documents/vvideo/android/app/src/main/kotlin/dev/vvideo/app/navigation/VVideoRoot.kt:41: Error: Reading Configuration using LocalContext.current.resources.configuration [LocalContextConfigurationRead from androidx.compose.ui]
+/Users/k/Documents/vvideo/android/app/src/main/kotlin/dev/vvideo/app/navigation/AppRoot.kt:41: Error: Reading Configuration using LocalContext.current.resources.configuration [LocalContextConfigurationRead from androidx.compose.ui]
 BUILD FAILED in 11s
 ```
 
@@ -231,7 +231,7 @@ Macrobenchmark 的 `LibraryScrollBenchmark.kt` 更新为新版首页 → 根目�
 xml.etree.ElementTree.ParseError: syntax error: line 1, column 0
 ```
 
-随后核实设备前台为其他应用，VVideo 进程仍在，未见其 crash/ANR/OOM；未捕获失败当刻原始 XML，不能把随后观察到的前台切换当作已证实的 XML 错误根因。该轮仅完成 4 个循环，不能作为连续 30 分钟验收。停止内存采样并保留部分数据。主机驱动新增 `require_foreground()`，每次 tap/swipe 前检查 resumed activity；切出即停止，不触控其他应用。修正脚本 py_compile 及真实 home 导航通过后启动独立第二轮，不改产品 APK。
+随后核实设备前台为其他应用，vvideo 进程仍在，未见其 crash/ANR/OOM；未捕获失败当刻原始 XML，不能把随后观察到的前台切换当作已证实的 XML 错误根因。该轮仅完成 4 个循环，不能作为连续 30 分钟验收。停止内存采样并保留部分数据。主机驱动新增 `require_foreground()`，每次 tap/swipe 前检查 resumed activity；切出即停止，不触控其他应用。修正脚本 py_compile 及真实 home 导航通过后启动独立第二轮，不改产品 APK。
 
 
 最终原包（`6a9ef440...`）完成独立主机混合循环 18 轮、1844.0 秒（30.73 分钟），进程未变；内存 180 样本，前后窗口各 30 点，中位 168.645 / 171.651 MiB，增长 3.006 MiB，峰值 297.733 MiB，数值门槛通过。详细分项与限制见 ACCEPTANCE。独立暖相册三轮仍为 27.359% / 32.044% / 42.701% 超限，不能称流畅度达标。
@@ -264,7 +264,7 @@ xml.etree.ElementTree.ParseError: syntax error: line 1, column 0
 
 - 已安装并复核的 minified profile 与最终重建包 SHA-256 一致（`6a9ef4404b1e8b77e4be9cfa1d6ef6617d0c88a065116a1218e7b132714fe02f`）。最后全任务构建 59 秒成功，app 17 / media 3 JVM 用例零失败、零跳过，Lint 0 error（app 66 warning）。
 - 最终原包补采首页/相册深浅两套截图：`delivery-home-dark.png`、`delivery-album-dark.png`、`delivery-home-light.png`、`delivery-album-light.png`，逐张检查文字、主题、圆角、角标及系统栏。相册截图为已恢复的深层位置，不能用来证明首屏日期或所有状态均通过。
-- 主题恢复跟随系统，系统字号 1.0、动画倍率 1.0。手机停在 VVideo 首页，19092 本机合成服务及对应 USB reverse 保留供继续查看；两个无用测试服务与本轮 logcat 采集已停止。没有改写源媒体。
+- 主题恢复跟随系统，系统字号 1.0、动画倍率 1.0。手机停在 vvideo 首页，19092 本机合成服务及对应 USB reverse 保留供继续查看；两个无用测试服务与本轮 logcat 采集已停止。没有改写源媒体。
 - **流畅度未通过**：最终暖相册三轮超限 27.359% / 32.044% / 42.701%，均高于 1%；冷加载与视频分别报告。trace 保留，Buffer Stuffing 原因尚未解决。刷新率请求对照无稳定收益，已撤回，未用改变指标掩盖失败。
 - **未完成**：独立 Macrobenchmark 被设备冻结；真实 NAS / Wi-Fi、4K 代表性视频、冷缓存/磁盘命中/预加载三类受控首帧及实际目标帧 seek、服务端扫描/抽帧竞争。混合日志首帧不能冒充三类受控统计，历史 APK 数据不能替代本轮。
 - **仍需人工复核**：完整 TalkBack、预测返回跟手/取消、全部长文件名与大字号页面、强制主题冷启动的逐帧白闪、所有错误/离线/格式不支持状态。上文原样第 10 节清单保持待勾选，不把有限自动测试泛化为全面通过。
@@ -293,18 +293,18 @@ xml.etree.ElementTree.ParseError: syntax error: line 1, column 0
 - **未执行**：冷启动“目标无法命名”分支的真机复现、设备插桩测试（需换装 device 变体）、帧率/内存测量、真实 NAS/Wi-Fi、预测返回手势。本次不涉及滚动路径，既有“流畅度未通过”结论不变。
 - **OCR**：外接模型模式 `ocr review` 对 5 个文件全部返回 HTTP 401（提供方拒绝密钥），退出码 1，未改动其配置。改用托管模式（`open-code-review-delegate`）：`ocr delegate preview` 选出 5 个可审文件（3 个文档按扩展名、1 个测试按默认路径排除），`ocr delegate rule` 给出 Kotlin 系统规则，由宿主代理逐文件审查，覆盖 5/5。发现并修复：中等 1 项（上述无法命名目标时无加载反馈）、低 1 项（`FolderScreen` 冗余条件）。保留未改：同目录刷新/排序在慢网络下没有进度提示（低，产品取舍）；`open()` 在发布前重置分页窗口的既有时序（低，非本次引入）。审查者与实现者是同一代理，不等同独立复审；黑色退出页是之后真机复测发现的，不是审查发现的。
 - 录屏中另见关闭图片查看器时画面先变黑（`PlayerViewModel.leave()` 立即清空状态），属既有行为，本节未改；由下一节的查看器修复处理。
-- 操作记录：验证中一次误把应用退到桌面，随后三次点击落在桌面笔记小组件上并打开了一条笔记；录屏核对其内容与修改时间未变。之后的输入均先检查前台为 VVideo。
+- 操作记录：验证中一次误把应用退到桌面，随后三次点击落在桌面笔记小组件上并打开了一条笔记；录屏核对其内容与修改时间未变。之后的输入均先检查前台为 vvideo。
 
 
 ## 查看器关闭动画黑屏修复（2026-10-11）
 
-**现象与原因**：返回时 `VVideoRoot` 先调用 `PlayerViewModel.leave()` 立即清空状态，`AnimatedContent` 中正在退出的 photo / video 页在 200 ms 内按空状态重组。图片页整页变黑；视频页的画面由 Surface 保留，但标题、时间随状态清空，且播放器在整个退出期间继续出声，直到页面离开组合才释放。
+**现象与原因**：返回时 `AppRoot` 先调用 `PlayerViewModel.leave()` 立即清空状态，`AnimatedContent` 中正在退出的 photo / video 页在 200 ms 内按空状态重组。图片页整页变黑；视频页的画面由 Surface 保留，但标题、时间随状态清空，且播放器在整个退出期间继续出声，直到页面离开组合才释放。
 
 **改动**（未改 `leave()`、`CacheCoordinator`、`:core:media`）：
 
 - 新增 `feature/player/ExitSnapshot.kt`：退出中的页面（`displayedRoute != route`）使用自己保留的最后状态，不推迟 ViewModel 清理。
 - `PlayerRoute` 增加 `leaving`：进入退出即 `pause()`，不再监听播放状态（控件保持最后的样子），不再向会话或 ViewModel 发 select / preload / page；释放仍在页面离开组合时经 `graph.cache::release` 执行，时机不变。`SeekBar` 增加 `frozen` 同步冻结播放图标。
-- `VVideoRoot` 以选择时间戳为 key 包裹 `PlayerRoute`：退出动画期间再次点开视频时新建页面（新 Surface、pager、会话），不复用正在退出的页面；外层 `Box(fillMaxSize)` 在新会话创建前保持页面尺寸。方向恢复值改在 effect 中读取，避免新页面把上一页面的横屏锁定当作原始值。
+- `AppRoot` 以选择时间戳为 key 包裹 `PlayerRoute`：退出动画期间再次点开视频时新建页面（新 Surface、pager、会话），不复用正在退出的页面；外层 `Box(fillMaxSize)` 在新会话创建前保持页面尺寸。方向恢复值改在 effect 中读取，避免新页面把上一页面的横屏锁定当作原始值。
 
 **本机检查**（JDK 21，`./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleProfile`）：`BUILD SUCCESSFUL`；app JVM 21 项（新增 `ExitSnapshotTest` 4 项）零失败、零跳过；Lint 0 error / 66 warning，与改动前数量相同。最终 profile APK SHA-256 `b6a2ce8c36645a75801417be6a30fa913e4d8abf8444278d062a2add8ec6d3b1`。
 
@@ -333,7 +333,7 @@ xml.etree.ElementTree.ParseError: syntax error: line 1, column 0
 
 上面两节分别在主目录和 worktree `claude/fervent-burnell-4f037c` 完成，各自的 APK（`dc0544e0…`、`b6a2ce8c…`）都只含一项修复，两节记录的真机结果只对各自的包成立。本节把两项修复合到一起，处理整体复审发现的问题，并在合并包上重新验证。
 
-**合并**：`VVideoRoot.kt` 两边改动相邻（转场层级与 `leaving` / `ExitSnapshot`），手工合并；`android/README.md` 自动合并；本文件两节按顺序保留。
+**合并**：`AppRoot.kt` 两边改动相邻（转场层级与 `leaving` / `ExitSnapshot`），手工合并；`android/README.md` 自动合并；本文件两节按顺序保留。
 
 **复审后的改动**：
 
@@ -345,7 +345,7 @@ xml.etree.ElementTree.ParseError: syntax error: line 1, column 0
 
 **本机检查**（JDK 21，`./gradlew --offline`）：`:app:testDebugUnitTest :app:lintDebug :app:assembleProfile :app:compileDebugAndroidTestKotlin :core:media:testDebugUnitTest` 成功；app 27 项（`PendingDirectoryTest` 6、`ExitSnapshotTest` 4）/ media 3 项零失败零跳过；Lint 0 error / 66 warning。最终 profile 包 SHA-256 `7d2625664adf8ea72f6b3a17d1ccba748d086e5cbe9ba5f8e750b98f659811dc`，安装后从手机读回一致。
 
-**真机**（iQOO 12 Pro / V2329A、Android 15；本机合成服务经 ADB reverse；`adb screenrecord` 720×1600，逐帧统计；每次输入前检查前台为 VVideo）。除标明外均在最终包 `7d262566…` 上：
+**真机**（iQOO 12 Pro / V2329A、Android 15；本机合成服务经 ADB reverse；`adb screenrecord` 720×1600，逐帧统计；每次输入前检查前台为 vvideo）。除标明外均在最终包 `7d262566…` 上：
 
 | 场景 | 结果 |
 | --- | --- |
@@ -375,12 +375,12 @@ logcat 全程无 `FATAL EXCEPTION`。证据与脚本在被忽略的 `test-result
 
 **本机检查**（JDK 21，`./gradlew --offline :app:testDebugUnitTest :app:lintDebug :app:assembleProfile`，在 worktree `claude/competent-swartz-8858c9` 的 `android/` 下）：`BUILD SUCCESSFUL`；app JVM 27 项零失败零跳过；Lint 0 error / 41 warning，报告中没有 `HomeScreen.kt` 条目。前文记录的 66 warning 来自另一个检出，本次没有在同一检出上跑改动前的 Lint，所以不比较两个数字。profile 包 SHA-256 `02a6dc458e9fe7cd565bd6b80b91636b37c9136cc8e8b2a01446f6a03018ed63`，安装后从手机读回一致。
 
-**真机**（iQOO 12 Pro / V2329A、Android 15；本机合成服务经 ADB reverse；`uiautomator dump` 读取屏上文字；操作前确认没有其他 adb 客户端、应用上次安装时间不是近期，每次输入前检查前台为 VVideo；手机由用户解锁）。先用返回键回到首页使上次目录为 0，之后每轮 `am force-stop` 再 `am start`。
+**真机**（iQOO 12 Pro / V2329A、Android 15；本机合成服务经 ADB reverse；`uiautomator dump` 读取屏上文字；操作前确认没有其他 adb 客户端、应用上次安装时间不是近期，每次输入前检查前台为 vvideo；手机由用户解锁）。先用返回键回到首页使上次目录为 0，之后每轮 `am force-stop` 再 `am start`。
 
 | 场景 | 基线 `7d262566…` | 修复 `02a6dc45…` |
 | --- | --- | --- |
 | 直连冷启动 | 3/3 轮媒体库行在屏上（**未复现**） | 2/2 轮媒体库行在屏上 |
-| 经本机转发器对每个请求延迟 800 ms 后冷启动 | 3/3 轮首项为“最近浏览”标题（y=432），屏上没有 `media` /“在线”行，标题栏已是 `VVideo`（媒体库已返回） | 3/3 轮 `media` /“在线”行在最上方（y=444–597），“最近浏览”标题在其下（y=724） |
+| 经本机转发器对每个请求延迟 800 ms 后冷启动 | 3/3 轮首项为“最近浏览”标题（y=432），屏上没有 `media` /“在线”行，标题栏已是 `vvideo`（媒体库已返回） | 3/3 轮 `media` /“在线”行在最上方（y=444–597），“最近浏览”标题在其下（y=724） |
 | 延迟 4500 ms，媒体库返回前上滑“最近浏览” | 未测 | 上滑后 +2.2 s 截图标题栏仍为“连接中…”；媒体库返回后首项仍是 `large`（未被拉回顶部），屏上没有媒体库行；1 轮 |
 | 点媒体库行进入 `media` 再按返回（延迟 800 ms） | 未测 | 回到首页，`media` /“在线”行与“最近浏览”位置同冷启动；1 轮 |
 | 点标题栏重新连接（延迟 800 ms，列表在顶端） | 未测 | 重连后 `media` /“在线”行仍在最上方；1 轮 |
@@ -411,7 +411,7 @@ logcat 最近 3000 行无 `FATAL EXCEPTION`。屏幕文字导出与截图在被�
 
 **本机检查**（JDK 21，`android/` 下 `./gradlew --offline :app:testDebugUnitTest :core:media:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleProfile`）：`BUILD SUCCESSFUL`；JVM 36 项零失败；Lint 0 error / 66 warning，同一检出上改动前也是 66。profile 包 SHA-256 `18c1a343c47a6e816c3b2b98423bf395969584dac5494b2fda177596dc879dc5`；基线（`git archive HEAD` 另行构建）`9eb9bcd24e9392c4f3a30e7fd9fd0b5c8a72ec69424e6a59f77b27a50d7b3835`。
 
-**真机**（iQOO 12 Pro / V2329A、Android 15；本机合成服务经 `adb reverse tcp:19090 tcp:19092`；每次输入前检查前台为 VVideo；用 `uiautomator dump` 读标题）：
+**真机**（iQOO 12 Pro / V2329A、Android 15；本机合成服务经 `adb reverse tcp:19090 tcp:19092`；每次输入前检查前台为 vvideo；用 `uiautomator dump` 读标题）：
 
 | 场景 | 基线 `9eb9bcd2…` | 修复 `18c1a343…` |
 | --- | --- | --- |

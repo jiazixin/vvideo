@@ -242,7 +242,7 @@ private fun ThemeSheet(current: ThemeMode, onDismiss: () -> Unit, onSelect: (The
 @androidx.compose.ui.tooling.preview.Preview(showBackground = true, fontScale = 1.5f)
 @Composable
 private fun SettingsScreenPreview() {
-    dev.vvideo.ui.theme.VVideoTheme {
+    dev.vvideo.ui.theme.AppTheme {
         SettingsScreen(
             state = SettingsUiState(
                 connection = dev.vvideo.data.settings.Connection("https://example.invalid", "preview"),

@@ -300,7 +300,7 @@ private fun CacheLimitSection(budget: Long, total: Long?, busy: Boolean, onBudge
 @androidx.compose.ui.tooling.preview.Preview(showBackground = true, fontScale = 1.5f)
 @Composable
 private fun StorageScreenPreview() {
-    dev.vvideo.ui.theme.VVideoTheme {
+    dev.vvideo.ui.theme.AppTheme {
         StorageScreen(
             state = SettingsUiState(
                 usage = dev.vvideo.data.cache.CacheUsage(video = 120_000_000, images = 12_000_000),

@@ -4,7 +4,7 @@
  * Copyright Nikolai Kudashov, 2013-2018): a cell is pw/1000 of the screen width wide
  * and ph of half the screen height tall, later rows are widened to end where the first
  * row ends, and a grouped photo keeps a 4 dp radius on inner corners.
- * VVideo then scales the whole album to its own width. GNU GPL v. 3 or later.
+ * vvideo then scales the whole album to its own width. GNU GPL v. 3 or later.
  */
 package dev.vvideo.feature.library.album
 

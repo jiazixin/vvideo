@@ -1,5 +1,7 @@
 {
   "mode": "workspace (staged changes)",
+  "original_manifest_commit": "99327dd650147d075d6ae758e2b1a38fab37c0b0",
+  "path_note": "Renamed Android files use current paths. Digests are from the original review. The original paths and digests are available in the manifest at original_manifest_commit.",
   "basis": "OCR delegate preview/rule, HEAD diffs and full new source with affected call sites; same host agent implements and reviews",
   "total_files": 149,
   "reviewed_files": 149,
@@ -80,7 +82,7 @@
       "sha256": "62d829226e7547f6d1d0455da09d36c1a380b28c2556b5d00d68921f66ffa3fd"
     },
     {
-      "path": "android/app/src/main/kotlin/dev/vvideo/app/VVideoApplication.kt",
+      "path": "android/app/src/main/kotlin/dev/vvideo/app/MediaApplication.kt",
       "status": "modified",
       "review_status": "reviewed",
       "sha256": "5b98c0779a07a56e9fc95626de30afd1e2a732c1d0724dae3f288d4c8138e807"
@@ -98,7 +100,7 @@
       "sha256": "36c140a27d7ef62deb17c0d0c9a09e6548f29cc164d2ae495e5ee95b75a88131"
     },
     {
-      "path": "android/app/src/main/kotlin/dev/vvideo/app/navigation/VVideoRoot.kt",
+      "path": "android/app/src/main/kotlin/dev/vvideo/app/navigation/AppRoot.kt",
       "status": "modified",
       "review_status": "reviewed",
       "sha256": "e180ae8d912cc385ee2a5b18c230e6fba37e90a31d49a87066a4104259a3ac30"
@@ -602,7 +604,7 @@
       "sha256": "203870dab11321667989c099e3ca79dd97aa92b604baa8778e7900a0229d8d7f"
     },
     {
-      "path": "android/app/src/main/kotlin/dev/vvideo/ui/theme/VVideoTheme.kt",
+      "path": "android/app/src/main/kotlin/dev/vvideo/ui/theme/AppTheme.kt",
       "status": "modified",
       "review_status": "reviewed",
       "sha256": "3ccc505d3fefbd123614d40ba76ecf004d2ee5ee318869077749420bdc8ce137"

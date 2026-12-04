@@ -15,7 +15,7 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.video.MediaCodecVideoRenderer
 import androidx.media3.exoplayer.video.VideoRendererEventListener
 
-private const val TAG = "VVideoCodec"
+private const val TAG = "vvideoCodec"
 
 @UnstableApi
 internal class SeekRenderersFactory(context: Context) : DefaultRenderersFactory(context) {

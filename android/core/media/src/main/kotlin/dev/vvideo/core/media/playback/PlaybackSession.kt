@@ -29,7 +29,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 
-private const val TAG = "VVideoPlayback"
+private const val TAG = "vvideoPlayback"
 
 // Buffering: keep 2–10 s ahead within 32 MiB; start after 0.5 s, resume after a stall at 1 s.
 private const val MIN_BUFFER_MS = 2000

@@ -6,7 +6,7 @@
 
 ## 2026-10-09：Android 开发环境与真机连接
 
-历史环境记录（创建实现之前）。范围：按用户要求，在当前 Mac 上通过 Homebrew 安装 Android 开发工具，并使用已连接的 iQOO 12 Pro 验证编译、签名、安装、启动和卸载。**本记录不代表 VVideo 客户端、播放器、Gradle 工程或高刷性能验收。** 当时尚无 `android/` 或 Go 实现；下方新记录会列出后续实际产品验证。
+历史环境记录（创建实现之前）。范围：按用户要求，在当前 Mac 上通过 Homebrew 安装 Android 开发工具，并使用已连接的 iQOO 12 Pro 验证编译、签名、安装、启动和卸载。**本记录不代表 vvideo 客户端、播放器、Gradle 工程或高刷性能验收。** 当时尚无 `android/` 或 Go 实现；下方新记录会列出后续实际产品验证。
 
 ### 实际环境
 
@@ -47,7 +47,7 @@ adb devices -l
 
 ### 测试与结果
 
-临时程序包名为 `dev.vvideo.sdkcheck`，只显示环境检查文本，不申请任何 Android 权限，不访问媒体或网络。源码、构建产物放系统临时目录，没有作为 VVideo 工程脚手架提交。
+临时程序包名为 `dev.vvideo.sdkcheck`，只显示环境检查文本，不申请任何 Android 权限，不访问媒体或网络。源码、构建产物放系统临时目录，没有作为 vvideo 工程脚手架提交。
 
 | 检查 | 方法与结果 |
 | --- | --- |
@@ -60,7 +60,7 @@ adb devices -l
 | 界面 | 确认测试 Activity 在前台后截图，已查看，能显示“安装与启动成功”文本 |
 | 清理 | `adb -d uninstall dev.vvideo.sdkcheck` 返回 `Success`；再次查询确认临时包不存在；临时签名私钥已删除 |
 
-启动命令报告的时间只属于这个极小测试应用，不用于推断 VVideo 的启动或首帧性能。临时界面截图留在被忽略的 `test-results/android-setup/` 中，不是产品截图基线。
+启动命令报告的时间只属于这个极小测试应用，不用于推断 vvideo 的启动或首帧性能。临时界面截图留在被忽略的 `test-results/android-setup/` 中，不是产品截图基线。
 
 ### 过程中遇到的情况
 
@@ -71,7 +71,7 @@ adb devices -l
 
 ### 尚未验证
 
-未创建或运行 VVideo 的 Gradle 构建、Compose/Media3 客户端、Go 服务、NAS 索引、真实视频播放、120/144 Hz 帧表现或持续资源测试。临时程序是环境诊断，不替代 [设计](DESIGN.md) 和 [实施计划](plans/2026-10-09-server-performance.md) 中的产品测试。
+未创建或运行 vvideo 的 Gradle 构建、Compose/Media3 客户端、Go 服务、NAS 索引、真实视频播放、120/144 Hz 帧表现或持续资源测试。临时程序是环境诊断，不替代 [设计](DESIGN.md) 和 [实施计划](plans/2026-10-09-server-performance.md) 中的产品测试。
 
 
 ## 2026-10-09：第一版实现与产品验证
@@ -535,7 +535,7 @@ Go1.27.1：全量`go test -race -count=1 ./...`、`go vet ./...`、gofmt检查�
 
 设备为 iQOO 12 Pro / V2329A、Android 15。仅使用已有本机合成媒体（1,020 张图片、15 个短视频，非完整 NAS / 4K 场景），经 ADB reverse 访问本机服务；封面已就绪。无真实媒体改写。字号 1.3× 的筛选、播放器、设置/存储检查后恢复 1.0。浅色与深色截图保留；完整 TalkBack、长文本与预测返回手势仍需补充人工验收。
 
-Profile APK SHA-256：`6a9ef4404b1e8b77e4be9cfa1d6ef6617d0c88a065116a1218e7b132714fe02f`，5,597,988 字节，minified、非 debuggable、`profileable shell=true`。原始证据位于 `android/app/build/outputs/ui-redesign/`。89.9 秒冒烟循环完成后，于 20:54:47 开始第一轮主机混合运行；444.0 秒时 XML 读取失败导致驱动退出；随后核实时前台已为其他应用，现有日志无法证明切换与 XML 错误的因果关系，主动停止余下内存采样。这轮不计连续 30 分钟通过。已在每次触控前增加前台归属检查，恢复 VVideo 后以 `delivery-workload-2` / `delivery-memory-2` 重新计时并完成，完整结果见下文，不合并第一次中断的样本。
+Profile APK SHA-256：`6a9ef4404b1e8b77e4be9cfa1d6ef6617d0c88a065116a1218e7b132714fe02f`，5,597,988 字节，minified、非 debuggable、`profileable shell=true`。原始证据位于 `android/app/build/outputs/ui-redesign/`。89.9 秒冒烟循环完成后，于 20:54:47 开始第一轮主机混合运行；444.0 秒时 XML 读取失败导致驱动退出；随后核实时前台已为其他应用，现有日志无法证明切换与 XML 错误的因果关系，主动停止余下内存采样。这轮不计连续 30 分钟通过。已在每次触控前增加前台归属检查，恢复 vvideo 后以 `delivery-workload-2` / `delivery-memory-2` 重新计时并完成，完整结果见下文，不合并第一次中断的样本。
 
 候选包此前发现并修复名称排序筛选导致的相册旧几何越界；旧 profile 内存仅采到 110 秒。另一个候选包暖相册三轮 21.038% / 15.130% / 59.737% 均超过 1% 门槛，数据保留；其未满 30 分钟内存不能用于长时通过。UI 提交约 120Hz 不代表帧截止时间通过。trace 中存在 Buffer Stuffing，部分伴随刷新周期变化，尚未证实根因；不借此排除失败样本或归咎厂商。定义核对 [Perfetto FrameTimeline](https://perfetto.dev/docs/data-sources/frametimeline) 与 [AOSP Buffer Stuffing](https://android.googlesource.com/platform/frameworks/native/+/refs/heads/main/libs/gui/BufferStuffing.md)，当前 AOSP 描述不能证明目标 OEM 已启用同一恢复实现。
 
@@ -557,7 +557,7 @@ Profile APK SHA-256：`6a9ef4404b1e8b77e4be9cfa1d6ef6617d0c88a065116a1218e7b1327
 
 数值门槛通过。六个 5 分钟中位数依次为 168.57、168.65、171.43、171.16、171.37、171.65 MiB，95 次相邻采样回落，未见持续单调上升。采样峰值不是每一瞬间的硬上限，有限合成工作负载也不能证明长期绝无泄漏。帧表现与首帧场景另行报告。
 
-配套主机混合循环完成 18 轮、1844.0 秒（30.73 分钟），driver exit 0，全部使用同一 PID。该时间段日志未见 VVideo crash/ANR/OOM；测试进程与主机状态均完成后再切换帧采集。
+配套主机混合循环完成 18 轮、1844.0 秒（30.73 分钟），driver exit 0，全部使用同一 PID。该时间段日志未见 vvideo crash/ANR/OOM；测试进程与主机状态均完成后再切换帧采集。
 
 
 ### 本轮独立帧采集
@@ -614,7 +614,7 @@ INSTRUMENTATION_RESULT: shortMsg=Process crashed.
 INSTRUMENTATION_CODE: 0
 ```
 
-ADB 主机命令 exit 0 不代表测试成功：这是主动停止冻结 runner 的输出，未得到测试通过/帧结果，也不是生产 VVideo 崩溃。日志另有 profileinstaller 缺失/过旧警告；按任务约束没有新增或升级依赖。`final-macrobenchmark.log`、`final-benchmark-freezer.txt`、runner 专属 logcat 保留。以主机 Perfetto 三轮结果报告本轮性能，并明确独立 Macrobenchmark 未完成。
+ADB 主机命令 exit 0 不代表测试成功：这是主动停止冻结 runner 的输出，未得到测试通过/帧结果，也不是生产 vvideo 崩溃。日志另有 profileinstaller 缺失/过旧警告；按任务约束没有新增或升级依赖。`final-macrobenchmark.log`、`final-benchmark-freezer.txt`、runner 专属 logcat 保留。以主机 Perfetto 三轮结果报告本轮性能，并明确独立 Macrobenchmark 未完成。
 
 
 ### 最终界面复核与保留条件

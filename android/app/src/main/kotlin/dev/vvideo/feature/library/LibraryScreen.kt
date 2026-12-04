@@ -124,7 +124,7 @@ internal fun LibraryScreen(
 @androidx.compose.ui.tooling.preview.Preview(showBackground = true, fontScale = 1.5f)
 @Composable
 private fun LibraryScreenPreview() {
-    dev.vvideo.ui.theme.VVideoTheme {
+    dev.vvideo.ui.theme.AppTheme {
         LibraryScreen(
             state = LibraryUiState(libraries = listOf(dev.vvideo.model.Library("preview", "家庭相册", 1, true))),
             thumbnail = { _, _, _ -> },

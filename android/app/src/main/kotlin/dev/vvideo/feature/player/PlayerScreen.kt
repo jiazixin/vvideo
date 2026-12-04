@@ -75,7 +75,7 @@ internal fun PlayerScreen(
 @androidx.compose.ui.tooling.preview.Preview(showBackground = true, fontScale = 1.5f)
 @Composable
 private fun PlayerScreenPreview() {
-    dev.vvideo.ui.theme.VVideoTheme {
+    dev.vvideo.ui.theme.AppTheme {
         PlayerScreen(
             state = PlayerUiState(presentation = ViewerPresentation(showPlay = true, seekSeconds = 20)),
             onBack = {}, onDetails = {}, onDismissDetails = {}, onPlay = {}, onDismissBulletin = {},

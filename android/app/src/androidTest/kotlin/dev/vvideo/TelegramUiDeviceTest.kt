@@ -9,7 +9,7 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import dev.vvideo.app.MainActivity
-import dev.vvideo.app.VVideoApplication
+import dev.vvideo.app.MediaApplication
 import dev.vvideo.feature.library.LibraryViewModel
 import dev.vvideo.model.MediaKind
 import dev.vvideo.model.Sort
@@ -31,7 +31,7 @@ class TelegramUiDeviceTest {
     @Test
     fun filtersPreserveBookmarksAndHomeThemeStorageReturn() = deviceTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val app = instrumentation.targetContext.applicationContext as VVideoApplication
+        val app = instrumentation.targetContext.applicationContext as MediaApplication
         withTimeout(15000) { app.ready.first { it } }
         val c = app.graph.settings.connection.first()
         val root = app.graph.api.libraries(c).first().directoryId

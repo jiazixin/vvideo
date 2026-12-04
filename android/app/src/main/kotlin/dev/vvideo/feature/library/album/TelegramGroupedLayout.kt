@@ -4,10 +4,10 @@
  * Telegram for Android is licensed under GNU GPL v. 2 or later;
  * Copyright Nikolai Kudashov, 2013-2018.
  *
- * Translated to Kotlin for VVideo, which is licensed under GNU GPL v. 3 or later.
+ * Translated to Kotlin for vvideo, which is licensed under GNU GPL v. 3 or later.
  * Only the photo/video album case of an incoming channel post is kept: document and
  * music groups, captions, outgoing bubbles, avatars and the share button are not
- * part of a VVideo album. The arithmetic, constants and rounding are unchanged.
+ * part of a vvideo album. The arithmetic, constants and rounding are unchanged.
  */
 package dev.vvideo.feature.library.album
 

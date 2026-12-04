@@ -1,33 +1,33 @@
 # 决策：从 video-rename 提取扫描与 SQLite 性能机制
 
-日期：2026-10-09。状态：采纳下述机制作为 VVideo 的施工要求；尚未实现或压测 VVideo。
+日期：2026-10-09。状态：采纳下述机制作为 vvideo 的施工要求；尚未实现或压测 vvideo。
 
 ## 证据范围
 
 用户复制了 `video-rename/` 作为只读参考，要求提取后可将其删除。本次检查了实际代码、测试和历史记录，没有运行参考服务、访问用户媒体、运行其规模测试或修改参考项目。
 
-参考副本的 Git HEAD 为 `0a1d64dcfaa17c437844ae5c7f9112832fc51a25`，检查时 `git status --short` 为空。以下源路径均相对此副本，只用于追溯，不是 VVideo 的依赖或施工入口。实施方法已独立写入 [开发说明](../IMPLEMENTATION.md)，任务和测试契约见 [服务端性能实施计划](../plans/2026-10-09-server-performance.md)。删除参考目录不会破坏这些文档的引用。
+参考副本的 Git HEAD 为 `0a1d64dcfaa17c437844ae5c7f9112832fc51a25`，检查时 `git status --short` 为空。以下源路径均相对此副本，只用于追溯，不是 vvideo 的依赖或施工入口。实施方法已独立写入 [开发说明](../IMPLEMENTATION.md)，任务和测试契约见 [服务端性能实施计划](../plans/2026-10-09-server-performance.md)。删除参考目录不会破坏这些文档的引用。
 
 ## 实际代码中的机制
 
-| 编号 | 参考源与定位 | 核实的行为 | VVideo 的采用方式 |
+| 编号 | 参考源与定位 | 核实的行为 | vvideo 的采用方式 |
 | --- | --- | --- | --- |
 | REF-01 | `internal/library/refresh.go`：`refreshPageSize`、`readDirectoryMetadata` | 每页 128 项，最多 4 个属性 worker；结果按输入槽位保存；失败和取消也等待已派发 worker 退出 | 采用分页、有界并发和明确回收；工作者上限按[当前实施规则](../IMPLEMENTATION.md)执行 |
 | REF-02 | `internal/library/directory-scan.go`：`collectScanMetadata`、`scanPinnedDirectoryEntry` | 文件属性在写事务外采集；用固定目录描述符和不跟随符号链接的属性读取，避免路径切换后读到别处 | 遍历、stat、工具执行全部在正式库写事务及共享锁外；Linux 文件身份复核单独实现 |
 | REF-03 | 同文件：`newScanStage`、`DirectoryScanner` | 磁盘暂存 SQLite 保存 baseline、snapshot、verification；一个扫描器复用暂存库，避免每目录建库 | 采用本机磁盘暂存与流式比较；不用全库 Go map；一轮复用，失败清理、重启可丢弃 |
-| REF-04 | 同文件：`buildScanGeneration`、`writeScanGenerationPage`、`publishDirectoryScan` | 双遍观测后分页构建新目录代；无变化不重建；核对基线后事务发布；失败保留旧目录代 | 采用“先构建、后发布”；新增、变更、缺失分开处理，缺失还须满足 VVideo 的两轮健康确认 |
+| REF-04 | 同文件：`buildScanGeneration`、`writeScanGenerationPage`、`publishDirectoryScan` | 双遍观测后分页构建新目录代；无变化不重建；核对基线后事务发布；失败保留旧目录代 | 采用“先构建、后发布”；新增、变更、缺失分开处理，缺失还须满足 vvideo 的两轮健康确认 |
 | REF-05 | `internal/jobs/scan.go`：`queueFiles` | 一页候选共用事务和预编译语句，准备路径在事务外；实际插入数及任务计数同事务提交 | 用于持久探测/缩略图队列；幂等任务键、提交后计数，避免逐文件事务和重复入队 |
 | REF-06 | `internal/storage/store.go`：`Open`、`Read` | 正式库 WAL、FULL 同步、单写连接、4 个只读连接；每连接启用外键、busy timeout；读池只读 | 保留耐久性和读写分池；读事务关闭后才慢速传输 HTTP 响应；不把多个 writer 当加速方式 |
 | REF-07 | `internal/storage/schema.sql`、`indexes_test.go` | 父目录加条目 ID 的游标索引、目录加条目的关联索引、候选部分索引及外键反向索引；测试检查执行计划 | 围绕实际 WHERE / ORDER BY / JOIN 设计索引；覆盖目录浏览、恢复锚点、任务认领、清理，不照搬改名业务表 |
 | REF-08 | `internal/libraryscan/manager.go`：`nextChild`、`run` | 单轮扫描，子目录按 ID 分页，深度优先游标栈；递归扫描串行，单页属性读取并行 | 首版一个遍历协调者加全局属性 worker 池；不层层乘并发，不复制“整小时结束后再等待”的调度方式 |
 | REF-09 | `internal/library/progress_cache.go` 及 `docs/IMPLEMENTATION.md` | 有界统计缓存，修订号失效；避免每个请求重复汇总整棵目录树 | 只对真实热点缓存；缓存按版本失效、有容量上限；目录列表不附带昂贵的实时全库统计 |
-| REF-10 | `internal/library/*scan*test.go`、`refresh_parallel_test.go`、`internal/storage/read_test.go` | 测试覆盖慢属性读取时 DB 可用、并发上限、取消收尾、发布回滚、清理隔离、读池快照 | 将这些故障模型移植成 VVideo 行为测试，而不是只复制正常路径的速度测试 |
+| REF-10 | `internal/library/*scan*test.go`、`refresh_parallel_test.go`、`internal/storage/read_test.go` | 测试覆盖慢属性读取时 DB 可用、并发上限、取消收尾、发布回滚、清理隔离、读池快照 | 将这些故障模型移植成 vvideo 行为测试，而不是只复制正常路径的速度测试 |
 
 “批量写库”在这里主要是**一批多行共用一个事务和语句**，不是必须拼成一条巨型 SQL。索引同样关键：批次再小，若每批都扫描大表，仍可能很慢。
 
 ## 历史数字与适用边界
 
-以下是参考仓库记录的历史结果，**本次没有复测，也不能作为 VVideo 的验收结果**。
+以下是参考仓库记录的历史结果，**本次没有复测，也不能作为 vvideo 的验收结果**。
 
 | 历史记录 | 当时记录的数字 | 能说明什么 / 不能说明什么 |
 | --- | --- | --- |
@@ -39,9 +39,9 @@
 
 ## 不照搬的地方
 
-1. **临时库与正式库的保证不同。** 参考暂存库使用 `journal_mode=MEMORY` 和 `synchronous=OFF`；正式库是 WAL / FULL。VVideo 仅允许可丢弃、与正式数据分离的扫描暂存降低耐久性。不能用关闭正式库同步、外键或错误处理来赢得跑分。
-2. **有界分页不代表所有返回值都已限界。** `ScanDirectory` 仍把全部直接子目录 ID 追加到 `result.Directories`；递归 manager 又通过游标读取子目录。VVideo 只保留分页迭代接口和计数，不返回全量子目录切片。
-3. **“短锁发布”不等于恒定时间发布。** 参考最终事务有缺失标记、候选提升和变更更新；影响行多时事务仍可能长。VVideo 要单独计量发布事务及 writer 等待，不能把大 SQL 隐藏在“切换 generation”这个名字里。
+1. **临时库与正式库的保证不同。** 参考暂存库使用 `journal_mode=MEMORY` 和 `synchronous=OFF`；正式库是 WAL / FULL。vvideo 仅允许可丢弃、与正式数据分离的扫描暂存降低耐久性。不能用关闭正式库同步、外键或错误处理来赢得跑分。
+2. **有界分页不代表所有返回值都已限界。** `ScanDirectory` 仍把全部直接子目录 ID 追加到 `result.Directories`；递归 manager 又通过游标读取子目录。vvideo 只保留分页迭代接口和计数，不返回全量子目录切片。
+3. **“短锁发布”不等于恒定时间发布。** 参考最终事务有缺失标记、候选提升和变更更新；影响行多时事务仍可能长。vvideo 要单独计量发布事务及 writer 等待，不能把大 SQL 隐藏在“切换 generation”这个名字里。
 4. **改动一个文件也可能重建整个目录代。** 参考构建成本与该目录大小相关，而非只有变化数。先保留正确性边界并测量单个超大目录的少量变更；如不达标，再减少目录代复制或引入版本化条目，不能声称当前算法只有 O(变化数) 成本。
 5. **双遍观测不是文件系统快照。** 它能发现两遍之间的许多变化，但无法保证扫描期间没有短暂变化，也不等同于“文件已稳定 60 秒”。播放与探测仍要复核文件版本。
 6. **原项目业务和调度不适用本项目。** 不复制 AI 改名、编号、模型队列容量、Web 构建、整小时等待调度、固定 Go 版本或“不支持数据库迁移”的策略。

@@ -10,7 +10,7 @@ import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import dev.vvideo.app.MainActivity
-import dev.vvideo.app.VVideoApplication
+import dev.vvideo.app.MediaApplication
 import dev.vvideo.data.library.ChildrenWindow
 import dev.vvideo.data.library.PageEdge
 import dev.vvideo.feature.library.LibraryViewModel
@@ -33,7 +33,7 @@ class UiRedesignDeviceTest {
     @Test
     fun foldersReverseSettingsAndSystemBack() = deviceTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val app = instrumentation.targetContext.applicationContext as VVideoApplication
+        val app = instrumentation.targetContext.applicationContext as MediaApplication
         withTimeout(15000) { app.ready.first { it } }
         val secret = withContext(Dispatchers.IO) {
             JSONObject(

@@ -17,14 +17,20 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -40,8 +46,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -71,6 +75,7 @@ import dev.vvideo.ui.component.BulletinHost
 import dev.vvideo.ui.component.EmptyState
 import dev.vvideo.ui.component.LetterAvatar
 import dev.vvideo.ui.component.OfflineBanner
+import dev.vvideo.ui.component.TitleAlignedTopBar
 import dev.vvideo.ui.theme.LocalVVColors
 import dev.vvideo.ui.theme.Motion
 import dev.vvideo.ui.theme.barEnter
@@ -224,7 +229,6 @@ private fun rememberListReveal(content: Any?): Animatable<Float, AnimationVector
 }
 
 /** The app bar with the bars that slide in under it: offline and media kind. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun FolderTopBar(
     directory: Directory,
@@ -241,12 +245,20 @@ private fun FolderTopBar(
     val colors = LocalVVColors.current
     val searching = state.search.active
     Column(Modifier.background(colors.bgSurface)) {
-        TopAppBar(
-            expandedHeight = 56.dp,
-            title = { FolderTitle(directory, state.pathLabel) { onSheet(FolderSheet.Info) } },
-            navigationIcon = { ActionIcon(R.drawable.ic_back, R.string.back, onBack) },
+        TitleAlignedTopBar(
+            navigation = { ActionIcon(R.drawable.ic_back, R.string.back, onBack, Modifier.size(48.dp)) },
+            title = { line ->
+                FolderTitle(
+                    directory = directory,
+                    pathLabel = state.pathLabel,
+                    onClick = { onSheet(FolderSheet.Info) },
+                    titleModifier = line,
+                )
+            },
             actions = { FolderMenu(menuOpen, onMenuOpen, state.sort, onSheet, onJump, onRetry) },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.bgSurface),
+            modifier = Modifier.statusBarsPadding()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                .padding(horizontal = 4.dp).heightIn(min = 56.dp),
         )
         FolderSearchField(state.search.query, onSearch)
         AnimatedVisibility(
@@ -275,10 +287,16 @@ private fun FolderTopBar(
 }
 
 @Composable
-private fun FolderTitle(directory: Directory, pathLabel: String, onClick: () -> Unit) {
+private fun FolderTitle(
+    directory: Directory,
+    pathLabel: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    titleModifier: Modifier = Modifier,
+) {
     val colors = LocalVVColors.current
     Row(
-        Modifier.heightIn(min = 48.dp).clickable(onClick = onClick),
+        modifier.heightIn(min = 48.dp).clickable(onClick = onClick).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -286,6 +304,7 @@ private fun FolderTitle(directory: Directory, pathLabel: String, onClick: () -> 
         Column {
             Text(
                 directory.name,
+                modifier = titleModifier,
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -313,7 +332,7 @@ private fun FolderMenu(
 ) {
     val colors = LocalVVColors.current
     Box {
-        ActionIcon(R.drawable.ic_more, R.string.sort, { onExpandedChange(true) })
+        ActionIcon(R.drawable.ic_more, R.string.sort, { onExpandedChange(true) }, Modifier.size(48.dp))
         DropdownMenu(
             expanded,
             { onExpandedChange(false) },
