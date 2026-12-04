@@ -15,3 +15,7 @@ internal enum class MediaResource(val path: String) {
 /** The URL of [resource] for this exact version of [media]. */
 internal fun Connection.mediaUrl(media: Media, resource: MediaResource): String =
     "$address/api/media/${media.id}/${resource.path}?version=${media.version}"
+
+/** The composed cover of this published directory selection. */
+internal fun Connection.directoryCoverUrl(directoryId: Long, coverVersion: String): String =
+    "$address/api/directories/$directoryId/cover?version=$coverVersion"

@@ -130,6 +130,7 @@ internal fun LibraryRoute(
             LibraryScreen(
                 state = screen.copy(active = state.directory?.id == id),
                 thumbnail = { item, label, loaded -> Thumbnail(item, connection, loader, label, loaded) },
+                directoryCover = { directoryId, version -> DirectoryCover(directoryId, version, connection, loader) },
                 onViewport = { key, offset, width ->
                     val current = vm.state.value
                     if (current.directory?.id == id && current.restore.serial == screen.restore.serial) {

@@ -51,15 +51,15 @@ func (i *Index) Search(ctx context.Context, id int64, query string) (SearchResul
 	if query == "" || utf8.RuneCountInString(query) > maxQueryLength {
 		return r, fmt.Errorf("%w: query must be 1..%d characters", ErrInvalid, maxQueryLength)
 	}
-	if err := i.Visible(ctx, id); err != nil {
-		return r, err
-	}
 	pattern := "%" + escapeLike(query) + "%"
 	tx, err := i.Store.BeginRead(ctx)
 	if err != nil {
 		return r, err
 	}
 	defer tx.Rollback()
+	if err := visible(ctx, tx, id); err != nil {
+		return r, err
+	}
 
 	rows, err := tx.QueryContext(ctx, subtree+`
 		SELECT `+directoryColumns+`
@@ -91,6 +91,9 @@ func (i *Index) Search(ctx context.Context, id int64, query string) (SearchResul
 	slices.SortFunc(r.Items, func(a, b Entry) int {
 		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID))
 	})
+	if err := attachDirectoryCovers(ctx, tx, r.Directories); err != nil {
+		return r, err
+	}
 	return r, tx.Commit()
 }
 

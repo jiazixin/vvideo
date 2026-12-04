@@ -48,6 +48,7 @@ Scope of this release: home network only, original-quality playback, Android onl
 **Android app (Kotlin, Compose, Media3)**
 
 - Folder navigation with ten-item albums laid out like Telegram channel albums (ported from Telegram for Android), and per-folder sort and position that survive app restarts.
+- Libraries, subfolders and folder search results use two-column cards. Each cover combines up to four of the newest direct photos or videos on the server. Folders without eligible media show a folder icon.
 - Name search across the open folder and all its subfolders, from a search box at the top of the folder page.
 - A vertical video feed driven by a single reused Media3 player, a versioned byte cache and bounded, cancellable prefetch of the next video.
 - Full-screen photos with zoom and horizontal paging; media details show where the sort time came from.

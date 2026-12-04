@@ -93,6 +93,7 @@ internal fun FolderSearchField(query: String, onQuery: (String) -> Unit, modifie
 internal fun FolderSearchResults(
     search: SearchState,
     thumbnail: ThumbnailContent,
+    directoryCover: DirectoryCoverContent,
     onOpen: (Long) -> Unit,
     onMedia: (Media) -> Unit,
     onRetry: () -> Unit,
@@ -115,13 +116,8 @@ internal fun FolderSearchResults(
         else -> LazyColumn(Modifier.fillMaxSize()) {
             if (result.directories.isNotEmpty()) {
                 item("folders-title") { SectionTitle(stringResource(R.string.search_folders)) }
-                items(result.directories, key = { folderKey(it.id) }) { dir ->
-                    LibraryRow(
-                        dir.id.toString(),
-                        dir.name,
-                        compact = true,
-                        onClick = { onOpen(dir.id) },
-                    )
+                items(subfolderRows(result.directories), key = ::folderRowKey) { row ->
+                    DirectoryCardRow(row, directoryCover, onOpen)
                 }
             }
             if (result.items.isNotEmpty()) {

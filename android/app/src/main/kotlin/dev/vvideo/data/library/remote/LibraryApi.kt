@@ -198,6 +198,7 @@ internal class LibraryApi(client: OkHttpClient, private val dispatcher: Coroutin
                 name = it.getString("name"),
                 directoryId = it.getLong("directory_id"),
                 healthy = it.getBoolean("healthy"),
+                coverVersion = it.optString("cover_version"),
             )
         }
     }
@@ -277,6 +278,7 @@ internal class LibraryApi(client: OkHttpClient, private val dispatcher: Coroutin
         parentId = json.optLong("parent_id"),
         name = json.getString("name"),
         revision = json.getLong("revision"),
+        coverVersion = json.optString("cover_version"),
     )
 
     private fun media(json: JSONObject) = Media(

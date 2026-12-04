@@ -5,18 +5,23 @@
 | 方法与路径 | 行为 |
 | --- | --- |
 | `GET /healthz` | 不鉴权，`{"status":"ok"}` |
-| `GET /api/info` | 不鉴权，`{"version","capabilities"}`；能力为 `index_hints`、`search`、`thumbnails` |
+| `GET /api/info` | 不鉴权，`{"version","capabilities"}`；能力为 `directory_covers`、`index_hints`、`search`、`thumbnails` |
 | `GET /api/libraries` | `{"items":[...]}`：已启用媒体库及根目录 ID（`directory_id`）、健康状态 |
 | `GET /api/directories/{id}/path` | `{"items":[...]}`：从根到当前目录的 ID/名称；校验祖先可见性，不返回源路径；最多 1024 层，工作量 O(深度) |
 | `GET /api/directories/{id}/children` | 名称/ID 总序的子目录；`cursor` 翻页，`previous=true` 取前页，100 项上限；响应 `items`、`next_cursor`、`previous_cursor` |
 | `GET /api/directories/{id}/media` | 当前目录媒体；默认 `sort=capture&direction=desc`，`kind=video/image` 可筛选；`limit` 默认 100、最大 200 |
 | `GET /api/directories/{id}/search?q=...` | 按名称在该目录及全部可见子目录中搜索：`q` 为 1–100 个字符的子串（ASCII 不区分大小写，`%`、`_` 按字面匹配）；响应 `directories`（按名称，最多 50）、`items`（媒体，按名称，最多 200）、`truncated`（还有更多匹配，客户端提示缩小范围，不分页） |
+| `GET /api/directories/{id}/cover?version=...` | 当前目录的 512×512 WebP 拼图，使用列表返回的 `cover_version` |
 | `GET /api/media/{id}` | 当前发布版本的元信息 |
 | `GET /api/media/{id}/bytes?version=...` | 原件字节，GET 注册同时支持 HEAD、Range、ETag、条件请求；必须传当前版本 |
 | `GET /api/media/{id}/index?version=...` | 同版本原文件的预加载范围提示：`version`、`size_bytes`、`ranges[{offset_bytes,length_bytes}]`；异常/其他容器可返回空范围，正常播放不依赖它 |
 | `GET /api/media/{id}/thumbnail?version=...` | 版本及抽帧参数对应的 WebP；未就绪以可诊断状态与重试提示返回 |
 | `POST /api/scans` | 安排扫描，202 `{"status":"scheduled"}`；`force=true` 重新检查/探测，仍需稳定性与资源边界。重复请求合并为同一轮扫描，本身幂等，不使用 `Idempotency-Key` |
 | `GET /api/status` | 当前扫描状态、累计扫描/版本/事务计数、累计各阶段纳秒（`phase_ns`、`max_transaction_ns`）与封面字节账本（`thumbnail_bytes`） |
+
+媒体库条目、`children.items` 和 `search.directories` 中的目录条目可含 `cover_version`。媒体库使用根目录的 `directory_id` 请求封面。版本取决于合成格式、缩略图参数和按 `effective_time DESC, media_id DESC` 排列的最多四项直接可见媒体的 ID 与版本。照片和视频均可入选，跳过 `failed`、`unsupported`。目录无候选时省略此字段，客户端直接显示文件夹图标。
+
+目录封面成功返回 `Content-Type: image/webp`、带双引号的版本 `ETag` 和 `Cache-Control: private, max-age=31536000, immutable`，支持 HEAD、条件请求与 Range。缺少或传空 `version` 返回 400 `invalid_argument`（`path=version`、`reason=required`）。目录不存在或不可见返回 404 `not_found`，无候选返回 404 `thumbnail_unavailable`，版本过期返回 409 `revision_changed`。候选待探测时立即返回 503 `thumbnail_pending`。缺单图时提升任务优先级并最多等 2 秒，仍缺图时同样返回 503 和 `Retry-After: 2`。单图就绪后的合成另受 FFmpeg 超时限制。
 
 媒体字段：`id`、`version`、`directory_id`、`library_id`、`name`、`kind`、`size_bytes`、`width`、`height`、`rotation`（非 0 时）、`duration_ms`（已知时）、`modified_at`（文件修改时间）、`effective_at`（排序用的有效时间：拍摄时间，无法确定时回退修改时间）、`captured_raw` 与 `captured_source`（有拍摄时间时）、`status`。时间为 UTC RFC 3339、毫秒精度（`2026-10-27T08:00:00.000Z`）；排序键内部仍以纳秒保存。可选字段缺省时省略，不返回 `null`。
 
@@ -48,8 +53,8 @@ JSON 与错误响应使用 `Cache-Control: no-store`；成功的版本化媒体�
 
 `phase_ns` 是自进程启动以来的累计阶段时间，多个并发任务的累计时间不等于墙钟耗时。`version_records_written` 只计新版本创建与探测版本更新，**不是全部 SQL 受影响行数**；候选成员复制/清理需用行为测试和单独事务测量评估成本。
 
-缩略图和 bytes 的返回体是媒体二进制，其他端点为 JSON。当前库列表有 200 个配置根的读取上限；这是第一版边界，不能把媒体条目规模证明当作无限配置根支持。
+缩略图、目录封面和 bytes 的成功返回体是媒体二进制，其他端点为 JSON。当前库列表有 200 个配置根的读取上限；这是第一版边界，不能把媒体条目规模证明当作无限配置根支持。
 
 源版本指纹（格式 `f3`）使用 inode、尺寸、mtime 与 ctime 秒/纳秒，不含网络挂载重挂后会变的设备号；ctime 不是拍摄时间。读块前后复核，保留 mtime 的同尺寸改写也必须拒绝旧版本并中止在途响应。它是文件系统元数据守卫，不是内容哈希。
 
-子目录反向页仍按名称/ID 升序返回。游标包含父目录和边界名称/ID，越父目录游标拒绝；新增/删除目录采用实时键集语义，刷新回到首窗。客户端最多保留三页，按两端游标回取，不缓存全目录游标链。服务端使用既有 `directory_children(parent_id,state,name,id)` 范围索引，每次最多读取 101 行（额外一行判断边界），无深 OFFSET、写事务或扫描架构改动。
+子目录反向页仍按名称/ID 升序返回。游标包含父目录和边界名称/ID，越父目录游标拒绝；新增/删除目录采用实时键集语义，刷新回到首窗。客户端最多保留三页，按两端游标回取，不缓存全目录游标链。服务端使用既有 `directory_children(parent_id,state,name,id)` 范围索引，每次最多读取 101 个目录行（额外一行判断边界），在同一读事务中通过 `entry_capture` 为每个返回目录查找最多四个候选，无深 OFFSET、写事务或扫描架构改动。

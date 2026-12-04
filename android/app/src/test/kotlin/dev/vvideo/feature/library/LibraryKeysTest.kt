@@ -42,8 +42,8 @@ class LibraryKeysTest {
     @Test
     fun restoreFindsTheSavedRowOrTheAnchorAlbum() {
         val state =
-            LibraryUiState(subfolders = Subfolders(listOf(dir.copy(id = 7), dir.copy(id = 8))))
-        assertEquals(1, restoreIndex(libraryKeys(state), state.albums, "folder:8", ""))
+            LibraryUiState(subfolders = Subfolders(listOf(dir.copy(id = 7), dir.copy(id = 8), dir.copy(id = 9))))
+        assertEquals(1, restoreIndex(libraryKeys(state), state.albums, "folder:9", ""))
         val albums = listOf(Album(listOf(item)))
         val keys = libraryKeys(LibraryUiState(albums = albums))
         assertEquals(0, restoreIndex(keys, albums, "album:gone", "m1"))
@@ -56,13 +56,24 @@ class LibraryKeysTest {
         val albums = listOf(Album(listOf(item)))
         val state = LibraryUiState(
             albums = albums,
-            subfolders = Subfolders(listOf(dir.copy(id = 7), dir.copy(id = 8))),
+            subfolders = Subfolders(listOf(dir.copy(id = 7), dir.copy(id = 8), dir.copy(id = 9))),
         )
         val keys = libraryKeys(state)
-        assertEquals(listOf("folder:7", "folder:8", "album:m1"), keys)
-        assertEquals(1, restoreIndex(keys, albums, "folder:8", "m1"))
+        assertEquals(listOf("folder:7", "folder:9", "album:m1"), keys)
+        assertEquals(1, restoreIndex(keys, albums, "folder:9", "m1"))
         assertTrue(isFolderKey("folder:8") && isPositionKey("folder:8") && isPositionKey("album:m1"))
         assertFalse(isPositionKey("date:m1"))
+    }
+
+    @Test
+    fun evenWindowEndsAtTheFirstDirectoryOfTheLastPair() {
+        val dirs = (1L..100L).map { dir.copy(id = it) }
+        val rows = subfolderRows(dirs)
+        val keys = libraryKeys(LibraryUiState(subfolders = Subfolders(dirs)))
+        assertEquals(50, keys.size)
+        assertEquals(folderRowKey(rows.first()), keys.first())
+        assertEquals("folder:99", folderRowKey(rows.last()))
+        assertEquals(49, restoreIndex(keys, emptyList(), folderRowKey(rows.last()), ""))
     }
 
     // Albums loaded from further in do not start the folder, so its subfolders wait

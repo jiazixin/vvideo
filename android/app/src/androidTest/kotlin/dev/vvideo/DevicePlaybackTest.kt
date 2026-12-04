@@ -1253,7 +1253,7 @@ class DevicePlaybackTest {
             }
             caller!!.cancel()
             unblock.countDown()
-            caller!!.join()
+            caller.join()
             withContext(Dispatchers.Main) {
                 val field =
                     graph.cache.javaClass.getDeclaredField("sessions").apply { isAccessible = true }

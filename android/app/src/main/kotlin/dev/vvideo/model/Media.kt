@@ -10,9 +10,16 @@ internal data class Directory(
     val parentId: Long,
     val name: String,
     val revision: Long,
+    val coverVersion: String = "",
 )
 
-internal data class Library(val id: String, val name: String, val directoryId: Long, val healthy: Boolean)
+internal data class Library(
+    val id: String,
+    val name: String,
+    val directoryId: Long,
+    val healthy: Boolean,
+    val coverVersion: String = "",
+)
 
 internal data class Media(
     val id: String,

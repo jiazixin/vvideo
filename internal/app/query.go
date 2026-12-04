@@ -27,7 +27,7 @@ func validateQuery(r *http.Request) error {
 		allowed = []string{"sort", "direction", "kind", "cursor", "previous", "anchor", "fallback", "limit"}
 	case strings.HasSuffix(r.URL.Path, "/search"):
 		allowed = []string{"q"}
-	case strings.HasSuffix(r.URL.Path, "/bytes"), strings.HasSuffix(r.URL.Path, "/index"), strings.HasSuffix(r.URL.Path, "/thumbnail"):
+	case strings.HasSuffix(r.URL.Path, "/bytes"), strings.HasSuffix(r.URL.Path, "/index"), strings.HasSuffix(r.URL.Path, "/thumbnail"), strings.HasSuffix(r.URL.Path, "/cover"):
 		allowed = []string{"version"}
 	case r.URL.Path == "/api/scans":
 		allowed = []string{"force"}

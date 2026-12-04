@@ -5,6 +5,7 @@ import (
 
 	"vvideo/internal/library"
 	"vvideo/internal/streaming"
+	"vvideo/internal/thumbnail"
 	"vvideo/internal/timefmt"
 )
 
@@ -13,18 +14,20 @@ import (
 // the wire and send times as UTC RFC 3339 with milliseconds.
 
 type libraryDTO struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	DirectoryID int64  `json:"directory_id"`
-	Healthy     bool   `json:"healthy"`
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	DirectoryID  int64  `json:"directory_id"`
+	Healthy      bool   `json:"healthy"`
+	CoverVersion string `json:"cover_version,omitempty"`
 }
 
 type directoryDTO struct {
-	ID        int64  `json:"id"`
-	LibraryID string `json:"library_id"`
-	ParentID  int64  `json:"parent_id,omitzero"`
-	Name      string `json:"name"`
-	Revision  int64  `json:"revision"`
+	ID           int64  `json:"id"`
+	LibraryID    string `json:"library_id"`
+	ParentID     int64  `json:"parent_id,omitzero"`
+	Name         string `json:"name"`
+	Revision     int64  `json:"revision"`
+	CoverVersion string `json:"cover_version,omitempty"`
 }
 
 type mediaDTO struct {
@@ -91,8 +94,11 @@ func mapAll[T, U any](items []T, convert func(T) U) []U {
 	return out
 }
 
-func libraryWire(l library.Library) libraryDTO {
-	return libraryDTO{ID: l.ID, Name: l.Name, DirectoryID: l.DirectoryID, Healthy: l.Healthy}
+func libraryWire(l library.Library, params string) libraryDTO {
+	return libraryDTO{
+		ID: l.ID, Name: l.Name, DirectoryID: l.DirectoryID, Healthy: l.Healthy,
+		CoverVersion: thumbnail.CoverVersion(params, l.Cover),
+	}
 }
 
 func directoryWire(d library.Directory) directoryDTO {
@@ -118,12 +124,20 @@ func mediaPageWire(p library.Page) mediaPageDTO {
 	}
 }
 
-func childrenPageWire(p library.ChildrenPage) childrenPageDTO {
-	return childrenPageDTO{Items: mapAll(p.Items, directoryWire), NextCursor: p.Next, PreviousCursor: p.Previous}
+func directoryCoverWire(params string) func(library.Directory) directoryDTO {
+	return func(d library.Directory) directoryDTO {
+		dto := directoryWire(d)
+		dto.CoverVersion = thumbnail.CoverVersion(params, d.Cover)
+		return dto
+	}
 }
 
-func searchWire(r library.SearchResult) searchDTO {
-	return searchDTO{Directories: mapAll(r.Directories, directoryWire), Items: mapAll(r.Items, mediaWire), Truncated: r.Truncated}
+func childrenPageWire(p library.ChildrenPage, params string) childrenPageDTO {
+	return childrenPageDTO{Items: mapAll(p.Items, directoryCoverWire(params)), NextCursor: p.Next, PreviousCursor: p.Previous}
+}
+
+func searchWire(r library.SearchResult, params string) searchDTO {
+	return searchDTO{Directories: mapAll(r.Directories, directoryCoverWire(params)), Items: mapAll(r.Items, mediaWire), Truncated: r.Truncated}
 }
 
 func hintsWire(h streaming.Hints) hintsDTO {

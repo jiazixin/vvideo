@@ -1,5 +1,6 @@
 package dev.vvideo.feature.library
 
+import dev.vvideo.model.Directory
 import dev.vvideo.model.MediaPage
 
 /** Prefix of the lazy-list key of an album row; the rest is its first media ID. */
@@ -20,6 +21,10 @@ internal fun albumKey(album: Album): String = ALBUM_KEY_PREFIX + album.items.fir
 /** The lazy-list key of a subfolder row. */
 internal fun folderKey(directoryId: Long): String = FOLDER_KEY_PREFIX + directoryId
 
+internal fun subfolderRows(items: List<Directory>): List<List<Directory>> = items.chunked(2)
+
+internal fun folderRowKey(row: List<Directory>): String = folderKey(row.first().id)
+
 /** The lazy-list key of the date row above an album. */
 internal fun dateKey(album: Album): String = DATE_KEY_PREFIX + album.items.first().id
 
@@ -38,7 +43,7 @@ internal fun subfoldersShown(state: LibraryUiState): Boolean = state.albums.isEm
 
 /** The lazy-list keys of a folder page, in display order. */
 internal fun libraryKeys(state: LibraryUiState): List<String> = buildList {
-    if (subfoldersShown(state)) addAll(state.subfolders.items.map { folderKey(it.id) })
+    if (subfoldersShown(state)) addAll(subfolderRows(state.subfolders.items).map(::folderRowKey))
     state.albums.forEach { album ->
         if (album.dateLabel != null) add(dateKey(album))
         add(albumKey(album))

@@ -98,6 +98,7 @@ private enum class FolderSheet { Sort, Info }
 internal fun FolderContent(
     state: LibraryUiState,
     thumbnail: ThumbnailContent,
+    directoryCover: DirectoryCoverContent,
     list: LazyListState,
     onBack: () -> Unit,
     onOpen: (Long) -> Unit,
@@ -154,7 +155,7 @@ internal fun FolderContent(
     }) { padding ->
         if (state.search.active) {
             Box(Modifier.fillMaxSize().padding(padding)) {
-                FolderSearchResults(state.search, thumbnail, onOpen, onMedia) {
+                FolderSearchResults(state.search, thumbnail, directoryCover, onOpen, onMedia) {
                     onSearch(state.search.query)
                 }
             }
@@ -166,6 +167,7 @@ internal fun FolderContent(
                 state,
                 { reveal.value },
                 thumbnail,
+                directoryCover,
                 onOpen,
                 onMedia,
                 onDetails,
@@ -392,10 +394,12 @@ private fun FolderContentList(
     state: LibraryUiState,
     contentAlpha: () -> Float,
     thumbnail: ThumbnailContent,
+    directoryCover: DirectoryCoverContent,
     onOpen: (Long) -> Unit,
     onMedia: (Media) -> Unit,
     onDetails: (Media) -> Unit,
 ) {
+    val rows = remember(state.subfolders.items) { subfolderRows(state.subfolders.items) }
     // Resolve constraints once, before the lazy list composes or prefetches items.
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val availableWidthPx = constraints.maxWidth
@@ -406,15 +410,11 @@ private fun FolderContentList(
         ) {
             if (subfoldersShown(state)) {
                 items(
-                    state.subfolders.items,
-                    key = { folderKey(it.id) },
+                    rows,
+                    key = ::folderRowKey,
                     contentType = { "folder" },
-                ) { dir ->
-                    LibraryRow(
-                        dir.id.toString(),
-                        dir.name,
-                        onClick = { onOpen(dir.id) },
-                    )
+                ) { row ->
+                    DirectoryCardRow(row, directoryCover, onOpen)
                 }
             }
             state.albums.forEach { album ->

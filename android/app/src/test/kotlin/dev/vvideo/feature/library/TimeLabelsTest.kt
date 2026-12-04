@@ -181,7 +181,7 @@ class TimeLabelsTest {
                 ),
             ),
         )
-        assertEquals(listOf("folder:1", "folder:2"), folders)
-        assertEquals(1, restoreIndex(folders, emptyList(), "folder:2", ""))
+        assertEquals(listOf("folder:1"), folders)
+        assertEquals(0, restoreIndex(folders, emptyList(), "folder:1", ""))
     }
 }

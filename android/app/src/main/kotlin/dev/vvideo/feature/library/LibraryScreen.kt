@@ -32,6 +32,7 @@ private const val VIEWPORT_SAMPLE_MS = 200L
 internal fun LibraryScreen(
     state: LibraryUiState,
     thumbnail: ThumbnailContent,
+    directoryCover: DirectoryCoverContent,
     onViewport: (String, Int, Int) -> Unit,
     onResize: () -> Unit,
     onInteraction: (Boolean) -> Unit,
@@ -105,12 +106,12 @@ internal fun LibraryScreen(
     // hasPrevious decides whether the subfolder rows are listed, so it restarts this too.
     LaunchedEffect(list, state.albums, state.subfolders.items, state.hasPrevious, restored, state.search.active) {
         if (!restored || state.search.active) return@LaunchedEffect
+        val rows = subfolderRows(state.subfolders.items)
         snapshotFlow { list.layoutInfo.visibleItemsInfo.map { it.key } }.distinctUntilChanged()
             .collect { keys ->
-                val subfolders = state.subfolders.items
-                if (subfoldersShown(state) && subfolders.isNotEmpty()) {
-                    if (keys.contains(folderKey(subfolders.last().id))) onSubfolderPage(PageEdge.Next)
-                    if (keys.contains(folderKey(subfolders.first().id))) onSubfolderPage(PageEdge.Previous)
+                if (subfoldersShown(state) && rows.isNotEmpty()) {
+                    if (keys.contains(folderRowKey(rows.last()))) onSubfolderPage(PageEdge.Next)
+                    if (keys.contains(folderRowKey(rows.first()))) onSubfolderPage(PageEdge.Previous)
                 }
                 if (state.albums.isNotEmpty()) {
                     if (keys.contains(albumKey(state.albums.last()))) onPage(PageEdge.Next)
@@ -121,11 +122,12 @@ internal fun LibraryScreen(
 
     Box(modifier.onSizeChanged { width = it.width }) {
         if (state.directory == null) {
-            HomeScreen(state, onSettings, onOpen, onRetry, onConnection = onConnection)
+            HomeScreen(state, directoryCover, onSettings, onOpen, onRetry, onConnection = onConnection)
         } else {
             FolderContent(
                 state = state,
                 thumbnail = thumbnail,
+                directoryCover = directoryCover,
                 list = list,
                 onBack = back,
                 onOpen = {
@@ -160,6 +162,7 @@ private fun LibraryScreenPreview() {
         LibraryScreen(
             state = LibraryUiState(libraries = listOf(dev.vvideo.model.Library("preview", "家庭相册", 1, true))),
             thumbnail = { _, _, _ -> },
+            directoryCover = { id, _ -> FolderArt(id) },
             onViewport = { _, _, _ -> }, onResize = {}, onInteraction = {}, onPage = {}, onSubfolderPage = {},
             onSettings = {}, onBack = {}, onOpen = {}, onSort = {}, onRetry = {}, onMedia = {},
         )

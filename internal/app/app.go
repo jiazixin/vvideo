@@ -97,6 +97,10 @@ func New(ctx context.Context, c config.Config, logger *slog.Logger) (*App, error
 	priority := jobs.NewPriority(time.Now)
 	queue := jobs.NewQueue(index, logger, time.Now)
 	thumbnails := thumbnail.New(c, queue)
+	if err := thumbnails.PrepareDirectoryCache(); err != nil {
+		s.Close()
+		return nil, fmt.Errorf("prepare directory covers: %w", err)
+	}
 	thumbnails.Logger = logger
 	return &App{
 		logger:       logger,
@@ -174,6 +178,7 @@ func (a *App) Start(ctx context.Context) error {
 			a.logger.Warn("thumbnail_reconcile_failed", "error", err)
 		}
 	})
+	a.wg.Go(func() { a.dirCoverLoop(ctx) })
 	a.wg.Go(func() { a.groupLoop(ctx) })
 	a.wg.Go(func() { a.sortLoop(ctx) })
 	prober := &probe.Worker{Queue: a.Queue, Parameters: a.Thumbnails.Parameters, Rescan: func() { a.Trigger(false) }}

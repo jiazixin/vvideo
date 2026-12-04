@@ -268,7 +268,12 @@ type ChildrenPage struct {
 // before cursor, still in ascending order.
 func (i *Index) Children(ctx context.Context, parent int64, cursor string, previous bool) (ChildrenPage, error) {
 	p := ChildrenPage{Items: []Directory{}}
-	if err := i.Visible(ctx, parent); err != nil {
+	tx, err := i.Store.BeginRead(ctx)
+	if err != nil {
+		return p, err
+	}
+	defer tx.Rollback()
+	if err := visible(ctx, tx, parent); err != nil {
 		return p, err
 	}
 	if previous && cursor == "" {
@@ -289,7 +294,7 @@ func (i *Index) Children(ctx context.Context, parent int64, cursor string, previ
 	if previous {
 		comparison, order = "<", "DESC"
 	}
-	rows, err := i.Store.Query(ctx, "SELECT "+directoryColumns+" FROM directories d WHERE d.parent_id=? AND d.state='visible' AND (d.name,d.id)"+comparison+"(?,?) ORDER BY d.name "+order+",d.id "+order+" LIMIT ?", parent, name, id, childPageSize+1)
+	rows, err := tx.QueryContext(ctx, "SELECT "+directoryColumns+" FROM directories d WHERE d.parent_id=? AND d.state='visible' AND (d.name,d.id)"+comparison+"(?,?) ORDER BY d.name "+order+",d.id "+order+" LIMIT ?", parent, name, id, childPageSize+1)
 	if p.Items, err = storage.Collect(rows, err, scanDirectoryRow); err != nil {
 		return p, err
 	}
@@ -309,5 +314,5 @@ func (i *Index) Children(ctx context.Context, parent int64, cursor string, previ
 			p.Previous = EncodeCursor(Cursor{DirectoryID: parent, Key: first.Name, ID: strconv.FormatInt(first.ID, 10)})
 		}
 	}
-	return p, nil
+	return p, attachDirectoryCovers(ctx, tx, p.Items)
 }

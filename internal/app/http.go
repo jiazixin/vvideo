@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"vvideo/internal/library"
+	"vvideo/internal/probe"
 	"vvideo/internal/streaming"
 )
 
@@ -35,6 +36,7 @@ const (
 func (a *App) Handler() http.Handler {
 	api := http.NewServeMux()
 	api.HandleFunc("GET /api/libraries", a.libraries)
+	api.HandleFunc("GET /api/directories/{id}/cover", a.directoryCover)
 	api.HandleFunc("GET /api/directories/{id}/path", a.directoryPath)
 	api.HandleFunc("GET /api/directories/{id}/children", a.directoryChildren)
 	api.HandleFunc("GET /api/directories/{id}/media", a.directoryMedia)
@@ -63,7 +65,7 @@ func (a *App) log() *slog.Logger {
 }
 
 func (a *App) info(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"version": a.Version, "capabilities": []string{"index_hints", "search", "thumbnails"}})
+	writeJSON(w, http.StatusOK, map[string]any{"version": a.Version, "capabilities": []string{"directory_covers", "index_hints", "search", "thumbnails"}})
 }
 
 func (a *App) authenticate(next http.Handler) http.Handler {
@@ -168,7 +170,9 @@ func (w *routerErrorWriter) Write(body []byte) (int, error) {
 
 func (a *App) libraries(w http.ResponseWriter, r *http.Request) {
 	v, err := a.Index.Libraries(r.Context())
-	respond(w, r, responseResult{value: listDTO[libraryDTO]{Items: mapAll(v, libraryWire)}, err: err})
+	params := probe.Parameters(a.Config.Thumbnail.Percent)
+	items := mapAll(v, func(l library.Library) libraryDTO { return libraryWire(l, params) })
+	respond(w, r, responseResult{value: listDTO[libraryDTO]{Items: items}, err: err})
 }
 
 func (a *App) directoryPath(w http.ResponseWriter, r *http.Request) {
@@ -189,7 +193,7 @@ func (a *App) directoryChildren(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	v, err := a.Index.Children(r.Context(), id, q.Get("cursor"), q.Get("previous") == "true")
-	respond(w, r, responseResult{value: childrenPageWire(v), err: err})
+	respond(w, r, responseResult{value: childrenPageWire(v, probe.Parameters(a.Config.Thumbnail.Percent)), err: err})
 }
 
 func (a *App) directoryMedia(w http.ResponseWriter, r *http.Request) {
@@ -225,7 +229,7 @@ func (a *App) directorySearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := a.Index.Search(r.Context(), id, r.URL.Query().Get("q"))
-	respond(w, r, responseResult{value: searchWire(v), err: err})
+	respond(w, r, responseResult{value: searchWire(v, probe.Parameters(a.Config.Thumbnail.Percent)), err: err})
 }
 
 func (a *App) media(w http.ResponseWriter, r *http.Request) {

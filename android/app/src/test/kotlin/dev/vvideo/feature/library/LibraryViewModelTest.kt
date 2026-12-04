@@ -239,7 +239,7 @@ class LibraryViewModelTest {
         var loadDelay = 0L
         val requests = mutableListOf<Long>()
         private val parent = Directory(1, "lib", 0, "parent", 1)
-        private val children = listOf(2L, 3L).map { Directory(it, "lib", 1, "child-$it", 1) }
+        private val children = listOf(2L, 20L, 3L, 4L).map { Directory(it, "lib", 1, "child-$it", 1) }
         private val media = List(mediaCount) {
             Media(
                 "m$it", "v", "lib", 1, "$it.mp4", MediaKind.Video, 1920, 1080, 0, 1000, 10, 0, 0,

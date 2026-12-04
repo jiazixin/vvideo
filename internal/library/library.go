@@ -36,26 +36,28 @@ const (
 
 // Library is one configured media root.
 type Library struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Root        string `json:"-"`
-	Identity    string `json:"-"`
-	DirectoryID int64  `json:"directory_id"`
-	Healthy     bool   `json:"healthy"`
+	Cover       []CoverItem `json:"-"`
+	ID          string      `json:"id"`
+	Name        string      `json:"name"`
+	Root        string      `json:"-"`
+	Identity    string      `json:"-"`
+	DirectoryID int64       `json:"directory_id"`
+	Healthy     bool        `json:"healthy"`
 }
 
 // Directory is one indexed directory. Generation counts published listings;
 // Revision changes whenever the visible order changes, invalidating cursors.
 type Directory struct {
-	ID         int64  `json:"id"`
-	LibraryID  string `json:"library_id"`
-	ParentID   int64  `json:"parent_id"`
-	Relative   string `json:"-"`
-	Name       string `json:"name"`
-	Identity   string `json:"-"`
-	Generation int64  `json:"generation"`
-	Revision   int64  `json:"revision"`
-	State      string `json:"state"`
+	Cover      []CoverItem `json:"-"`
+	ID         int64       `json:"id"`
+	LibraryID  string      `json:"library_id"`
+	ParentID   int64       `json:"parent_id"`
+	Relative   string      `json:"-"`
+	Name       string      `json:"name"`
+	Identity   string      `json:"-"`
+	Generation int64       `json:"generation"`
+	Revision   int64       `json:"revision"`
+	State      string      `json:"state"`
 }
 
 // Entry holds one immutable file version and its published directory membership.
@@ -114,11 +116,25 @@ func (i *Index) Register(ctx context.Context, c config.Config) error {
 
 // Libraries lists the active libraries by name.
 func (i *Index) Libraries(ctx context.Context) ([]Library, error) {
-	rows, err := i.Store.Query(ctx, "SELECT l.id,l.name,l.root,l.identity,d.id,l.healthy FROM libraries l JOIN directories d ON d.library_id=l.id AND d.relative='.' WHERE l.active=1 ORDER BY l.name,l.id LIMIT 200")
-	return storage.Collect(rows, err, func(rows *sql.Rows) (Library, error) {
+	tx, err := i.Store.BeginRead(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	rows, err := tx.QueryContext(ctx, "SELECT l.id,l.name,l.root,l.identity,d.id,l.healthy FROM libraries l JOIN directories d ON d.library_id=l.id AND d.relative='.' WHERE l.active=1 ORDER BY l.name,l.id LIMIT 200")
+	libs, err := storage.Collect(rows, err, func(rows *sql.Rows) (Library, error) {
 		var l Library
 		return l, rows.Scan(&l.ID, &l.Name, &l.Root, &l.Identity, &l.DirectoryID, &l.Healthy)
 	})
+	if err != nil {
+		return nil, err
+	}
+	for n := range libs {
+		if libs[n].Cover, err = coverIDs(ctx, tx, libs[n].DirectoryID); err != nil {
+			return nil, err
+		}
+	}
+	return libs, tx.Commit()
 }
 
 // directoryColumns selects a directory row d for scanDirectory.
@@ -142,29 +158,29 @@ func (i *Index) Directory(ctx context.Context, id int64) (Directory, error) {
 // Visible returns ErrUnavailable unless the directory and all its ancestors
 // are visible and its library is active.
 func (i *Index) Visible(ctx context.Context, id int64) error {
-	for depth := 0; id != 0; depth++ {
-		if depth >= maxDepth {
-			return ErrUnavailable
-		}
-		d, err := i.Directory(ctx, id)
-		if err != nil {
-			return err
-		}
-		if d.State != "visible" {
-			return ErrUnavailable
-		}
-		if d.ParentID == 0 {
-			var active bool
-			if err := i.Store.QueryRow(ctx, "SELECT active FROM libraries WHERE id=?", d.LibraryID).Scan(&active); err != nil {
-				return err
-			}
-			if !active {
-				return ErrUnavailable
-			}
-		}
-		id = d.ParentID
+	tx, err := i.Store.BeginRead(ctx)
+	if err != nil {
+		return err
 	}
-	return nil
+	defer tx.Rollback()
+	return visible(ctx, tx, id)
+}
+
+// visible checks the chain in the same snapshot as the listing it protects.
+func visible(ctx context.Context, tx *sql.Tx, id int64) error {
+	var ok bool
+	err := tx.QueryRowContext(ctx, `WITH RECURSIVE chain(id,parent_id,library_id,state,depth) AS (
+		SELECT id,parent_id,library_id,state,1 FROM directories WHERE id=?
+		UNION ALL
+		SELECT d.id,d.parent_id,d.library_id,d.state,c.depth+1
+		FROM chain c JOIN directories d ON d.id=c.parent_id WHERE c.state='visible' AND c.depth<?
+	)
+	SELECT EXISTS(SELECT 1 FROM chain c JOIN libraries l ON l.id=c.library_id
+		WHERE c.parent_id IS NULL AND c.state='visible' AND l.active=1)`, id, maxDepth).Scan(&ok)
+	if err == nil && !ok {
+		return ErrUnavailable
+	}
+	return err
 }
 
 // Path returns the directories from the library root down to id, after

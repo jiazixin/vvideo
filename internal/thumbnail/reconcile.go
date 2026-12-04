@@ -22,7 +22,13 @@ const staleTempAge = 3 * time.Minute
 // the cache directory. Only this service's hex-named covers and old temp files
 // are reclaimed; publication/deletion guards prevent races with current work.
 func (e *Engine) Reconcile(ctx context.Context) error {
-	if err := e.removeOrphanFiles(ctx); err != nil {
+	if err := e.removeOrphanFiles(ctx, ""); err != nil {
+		return err
+	}
+	if err := e.PrepareDirectoryCache(); err != nil {
+		return err
+	}
+	if err := e.removeOrphanFiles(ctx, directoryCoverDir); err != nil {
 		return err
 	}
 	return e.forgetMissingFiles(ctx)
@@ -30,8 +36,8 @@ func (e *Engine) Reconcile(ctx context.Context) error {
 
 // removeOrphanFiles deletes stale FFmpeg temp files and covers the ledger does
 // not know, one directory page at a time.
-func (e *Engine) removeOrphanFiles(ctx context.Context) error {
-	directory, err := os.Open(e.Config.Thumbnail.Path)
+func (e *Engine) removeOrphanFiles(ctx context.Context, subdir string) error {
+	directory, err := os.Open(filepath.Join(e.Config.Thumbnail.Path, subdir))
 	if err != nil {
 		return err
 	}
@@ -45,7 +51,7 @@ func (e *Engine) removeOrphanFiles(ctx context.Context) error {
 			if item.IsDir() || item.Type()&os.ModeSymlink != 0 {
 				continue
 			}
-			if err = e.removeIfOrphan(ctx, item); err != nil {
+			if err = e.removeIfOrphan(ctx, subdir, item); err != nil {
 				return err
 			}
 		}
@@ -60,10 +66,14 @@ func (e *Engine) removeOrphanFiles(ctx context.Context) error {
 
 // removeIfOrphan deletes item if it is an FFmpeg temp file older than
 // staleTempAge, or a cover with no ledger row that no request is using.
-func (e *Engine) removeIfOrphan(ctx context.Context, item fs.DirEntry) error {
+func (e *Engine) removeIfOrphan(ctx context.Context, subdir string, item fs.DirEntry) error {
 	name := item.Name()
-	path := filepath.Join(e.Config.Thumbnail.Path, name)
-	if strings.HasPrefix(name, ".frame-") && strings.HasSuffix(name, ".webp") {
+	path := filepath.Join(e.Config.Thumbnail.Path, subdir, name)
+	prefix := ".frame-"
+	if subdir == directoryCoverDir {
+		prefix = ".cover-"
+	}
+	if strings.HasPrefix(name, prefix) && strings.HasSuffix(name, ".webp") {
 		info, err := item.Info()
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil // Another cleanup already removed this disposable file.
@@ -80,6 +90,7 @@ func (e *Engine) removeIfOrphan(ctx context.Context, item fs.DirEntry) error {
 	if !ok || len(key) != 64 || strings.Trim(key, "0123456789abcdef") != "" {
 		return nil
 	}
+	key = filepath.Join(subdir, key)
 	// budget serializes ledger checks with final publication and eviction.
 	e.budget.Lock()
 	defer e.budget.Unlock()

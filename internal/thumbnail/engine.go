@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -89,20 +90,26 @@ type Metrics struct {
 // removed while it is being served. budget serializes the byte ledger with
 // publication, eviction and reconciliation.
 type Engine struct {
-	Logger     *slog.Logger // nil discards
-	Config     config.Config
-	Queue      *jobs.Queue
-	Parameters string
-	Metrics    Metrics
-	mu         sync.Mutex
-	pins       map[string]int
-	deleting   map[string]bool
-	budget     sync.Mutex
+	Logger      *slog.Logger // nil discards
+	Config      config.Config
+	Queue       *jobs.Queue
+	Parameters  string
+	Metrics     Metrics
+	mu          sync.Mutex
+	pins        map[string]int
+	deleting    map[string]bool
+	budget      sync.Mutex
+	composing   map[string]*composition
+	workerSlots chan struct{}
 }
 
 // New returns an Engine for the configured cache directory and cover settings.
 func New(c config.Config, q *jobs.Queue) *Engine {
-	return &Engine{Config: c, Queue: q, Parameters: probe.Parameters(c.Thumbnail.Percent), pins: map[string]int{}, deleting: map[string]bool{}}
+	return &Engine{
+		Config: c, Queue: q, Parameters: probe.Parameters(c.Thumbnail.Percent),
+		pins: make(map[string]int), deleting: make(map[string]bool),
+		composing: make(map[string]*composition), workerSlots: make(chan struct{}, max(1, c.Workers.Thumbnail)),
+	}
 }
 
 // Key is the cache file name stem of item's cover under the current settings.
@@ -113,7 +120,10 @@ func (e *Engine) Key(item library.Entry) string {
 // Open opens item's cached cover and pins it against eviction until release is
 // called. It fails with os.ErrNotExist when no cover is cached.
 func (e *Engine) Open(item library.Entry) (*os.File, func(), error) {
-	key := e.Key(item)
+	return e.openKey(e.Key(item))
+}
+
+func (e *Engine) openKey(key string) (*os.File, func(), error) {
 	e.mu.Lock()
 	if e.deleting[key] {
 		e.mu.Unlock()
@@ -140,9 +150,13 @@ func (e *Engine) Open(item library.Entry) (*os.File, func(), error) {
 // Touch records an access to item's cover for LRU eviction, writing at most
 // once per touchInterval per cover. Failures are ignored.
 func (e *Engine) Touch(ctx context.Context, item library.Entry) {
+	e.touchKey(ctx, e.Key(item))
+}
+
+func (e *Engine) touchKey(ctx context.Context, key string) {
 	now := e.Queue.Now()
 	e.Queue.Store.Write(ctx, 0, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, "UPDATE thumbnails SET accessed=? WHERE key=? AND accessed<?", now.UnixMilli(), e.Key(item), now.Add(-touchInterval).UnixMilli())
+		_, err := tx.ExecContext(ctx, "UPDATE thumbnails SET accessed=? WHERE key=? AND accessed<?", now.UnixMilli(), key, now.Add(-touchInterval).UnixMilli())
 		return err
 	})
 }
@@ -159,37 +173,36 @@ func (e *Engine) Bytes(ctx context.Context) (int64, error) {
 // covers are skipped; it fails if nothing else can be removed.
 func (e *Engine) Evict(ctx context.Context, reserve int64) error {
 	type candidate struct {
-		key  string
-		size int64
+		key            string
+		size, accessed int64
 	}
+	cursor := candidate{accessed: math.MinInt64}
 	e.budget.Lock()
 	defer e.budget.Unlock()
 	if err := os.MkdirAll(e.Config.Thumbnail.Path, 0o700); err != nil {
 		return err
 	}
 	for {
-		n, err := e.Bytes(ctx)
-		if err != nil {
+		fits, err := e.hasRoom(ctx, reserve)
+		if err != nil || fits {
 			return err
 		}
-		total, free, err := mediafs.Space(e.Config.Thumbnail.Path)
-		if err != nil {
-			return err
-		}
-		guard := min(total/20, maxFreeSpaceGuard)
-		if n+reserve <= e.Config.Thumbnail.MaxSize && free >= guard+reserve {
-			return nil
-		}
-		rows, err := e.Queue.Store.Query(ctx, "SELECT key,size FROM thumbnails WHERE state='ready' ORDER BY accessed,key LIMIT ?", storage.BatchSize)
+		rows, err := e.Queue.Store.Query(ctx, `SELECT key,size,accessed FROM thumbnails
+			WHERE state='ready' AND (accessed,key)>(?,?) ORDER BY accessed,key LIMIT ?`,
+			cursor.accessed, cursor.key, storage.BatchSize)
 		batch, err := storage.Collect(rows, err, func(rows *sql.Rows) (candidate, error) {
 			var c candidate
-			return c, rows.Scan(&c.key, &c.size)
+			return c, rows.Scan(&c.key, &c.size, &c.accessed)
 		})
 		if err != nil {
 			return err
 		}
-		removed := false
+		if len(batch) == 0 {
+			return errors.New("thumbnail cache has no reclaimable space")
+		}
 		for _, c := range batch {
+			cursor = c
+			var removed bool
 			if removed, err = e.evictCover(ctx, c.key, c.size); removed || err != nil {
 				break
 			}
@@ -197,10 +210,20 @@ func (e *Engine) Evict(ctx context.Context, reserve int64) error {
 		if err != nil {
 			return err
 		}
-		if !removed {
-			return errors.New("thumbnail cache has no reclaimable space")
-		}
 	}
+}
+
+// hasRoom reads the ledger and filesystem guard without walking the cache.
+func (e *Engine) hasRoom(ctx context.Context, reserve int64) (bool, error) {
+	n, err := e.Bytes(ctx)
+	if err != nil {
+		return false, err
+	}
+	total, free, err := mediafs.Space(e.Config.Thumbnail.Path)
+	if err != nil {
+		return false, err
+	}
+	return n+reserve <= e.Config.Thumbnail.MaxSize && free >= min(total/20, maxFreeSpaceGuard)+reserve, nil
 }
 
 type coverSource struct {
@@ -340,7 +363,11 @@ func (e *Engine) run(ctx context.Context, j jobs.Job, start time.Time) error {
 	if item.Kind == "video" && item.DurationMS <= 0 {
 		return e.Queue.Finish(ctx, j, "failed", "unknown_duration")
 	}
-	if err = e.Evict(ctx, int64(e.Config.Workers.Thumbnail)*coverReserve); err != nil {
+	if err := e.takeWorker(ctx); err != nil {
+		return err
+	}
+	defer e.releaseWorker()
+	if err = e.Evict(ctx, int64(cap(e.workerSlots))*coverReserve); err != nil {
 		return err
 	}
 	f, validate, err := e.Queue.Index.OpenMedia(ctx, item)
@@ -386,15 +413,7 @@ func (e *Engine) run(ctx context.Context, j jobs.Job, start time.Time) error {
 		if current != item.Version {
 			return library.ErrConflict
 		}
-		var prior int64
-		err := tx.QueryRowContext(ctx, "SELECT size FROM thumbnails WHERE key=?", key).Scan(&prior)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
-		if _, err = tx.ExecContext(ctx, `INSERT INTO thumbnails(key,media_id,version,size,accessed) VALUES(?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET size=excluded.size,accessed=excluded.accessed`, key, item.ID, item.Version, size, e.Queue.Now().UnixMilli()); err != nil {
-			return err
-		}
-		if _, err = tx.ExecContext(ctx, "UPDATE counters SET value=value+? WHERE name='thumbnail_bytes'", size-prior); err != nil {
+		if err := e.recordCover(ctx, tx, key, item, size); err != nil {
 			return err
 		}
 		if _, err = tx.ExecContext(ctx, "UPDATE versions SET status='ready',error='' WHERE media_id=? AND version=?", item.ID, item.Version); err != nil {
@@ -458,3 +477,32 @@ func (e *Engine) logger() *slog.Logger {
 	}
 	return e.Logger
 }
+
+// recordCover charges a published file to the shared LRU. A collage references
+// its first immutable source to satisfy the existing version foreign key.
+func (e *Engine) recordCover(ctx context.Context, tx *sql.Tx, key string, source library.Entry, size int64) error {
+	var prior int64
+	err := tx.QueryRowContext(ctx, "SELECT size FROM thumbnails WHERE key=?", key).Scan(&prior)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `INSERT INTO thumbnails(key,media_id,version,size,accessed) VALUES(?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET size=excluded.size,accessed=excluded.accessed`, key, source.ID, source.Version, size, e.Queue.Now().UnixMilli()); err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, "UPDATE counters SET value=value+? WHERE name='thumbnail_bytes'", size-prior); err != nil {
+		return err
+	}
+	return nil
+}
+
+// takeWorker shares the process limit between extraction and composition.
+func (e *Engine) takeWorker(ctx context.Context) error {
+	select {
+	case e.workerSlots <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (e *Engine) releaseWorker() { <-e.workerSlots }
