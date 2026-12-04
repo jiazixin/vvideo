@@ -1,6 +1,6 @@
-<p align="center"><img src="docs/assets/logo.svg" width="96" height="96" alt="VVideo 标志"></p>
+<p align="center"><img src="docs/assets/logo.svg" width="96" height="96" alt="vvideo 标志"></p>
 
-<h1 align="center">VVideo</h1>
+<h1 align="center">vvideo</h1>
 
 <p align="center">
   自托管的 Linux/NAS 媒体服务，配合原生安卓应用浏览和播放按文件夹整理的照片与视频库。
@@ -19,7 +19,7 @@
 
 ---
 
-VVideo 在媒体库原有位置建立索引。Go 服务扫描文件夹、提取元信息和封面，通过 HTTP 提供原始字节；Kotlin/Jetpack Compose 应用把每个文件夹显示为相册流，全屏播放视频并上下滑动切换。原文件只读：不转码，不改名，也不移动文件。
+vvideo 在媒体库原有位置建立索引。Go 服务扫描文件夹、提取元信息和封面，通过 HTTP 提供原始字节；Kotlin/Jetpack Compose 应用把每个文件夹显示为相册流，全屏播放视频并上下滑动切换。原文件只读：不转码，不改名，也不移动文件。
 
 <p align="center">
   <img src="docs/assets/mockups/01-home-libraries.png" width="200" alt="首页效果图">
@@ -132,7 +132,7 @@ bin/vvideo --config configs/config.local.yaml
 SQLite 数据目录放在服务器本机磁盘，不要放在 SMB/NFS 上；媒体目录可以是网络挂载。发布构建可用 `-ldflags "-X main.version=v1.0.0"` 写入版本号，否则 `--version` 显示 Go 根据 Git 推导的版本，输出形如 `vvideo v1.0.0 (revision=0123456789ab)`。
 
 ```text
-vvideo - serve an existing media library to the VVideo Android app
+vvideo - serve an existing media library to the vvideo Android app
 
 Usage:
   vvideo [options]
@@ -256,4 +256,4 @@ API 面向可信的家庭内网设计。请使用足够长的随机令牌，把�
 
 Copyright 2026 jzx。依据 [GNU 通用公共许可证 v3.0 或更高版本](LICENSE) 授权。
 
-安卓相册排版移植自 [Telegram for Android](https://github.com/DrKLO/Telegram)（GPL-2.0 或更高版本），详见 [NOTICE](NOTICE)。VVideo 与 Telegram 没有关联。
+安卓相册排版移植自 [Telegram for Android](https://github.com/DrKLO/Telegram)（GPL-2.0 或更高版本），详见 [NOTICE](NOTICE)。vvideo 与 Telegram 没有关联。

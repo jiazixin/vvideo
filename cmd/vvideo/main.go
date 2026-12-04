@@ -1,4 +1,4 @@
-// Command vvideo serves an existing media library to the VVideo Android app.
+// Command vvideo serves an existing media library to the vvideo Android app.
 package main
 
 import (

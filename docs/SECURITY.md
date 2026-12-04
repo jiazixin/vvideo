@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-VVideo has not had a stable release yet. Security fixes go to the `main` branch.
+vvideo has not had a stable release yet. Security fixes go to the `main` branch.
 
 ## Reporting a vulnerability
 
@@ -12,7 +12,7 @@ Include the affected version or commit, a description of the problem and its imp
 
 ## Security model
 
-VVideo is meant for a trusted home network:
+vvideo is meant for a trusted home network:
 
 - Every API request needs the bearer token from `auth.token`. Use a long random value and keep the configuration file private (`chmod 600`).
 - The server reads media through descriptor-relative paths without following symlinks and never writes inside a media root.

@@ -1,5 +1,5 @@
 [Unit]
-Description=VVideo read-only media service
+Description=vvideo read-only media service
 After=network.target
 
 [Service]

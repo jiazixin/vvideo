@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Capture VVideo's already selected screen and analyze its UI frame timeline.
+"""Capture vvideo's already selected screen and analyze its UI frame timeline.
 
 Requires the installed non-debuggable profile APK, ADB and an official Perfetto
 trace_processor_shell. Does not change system high-refresh or battery policies.
@@ -145,7 +145,7 @@ def main():
     width,height = map(int,sizes[-1])
     pid = adb('shell','pidof',PACKAGE,capture_output=True,text=True).stdout.strip()
     if not re.fullmatch(r'\d+',pid):
-        raise RuntimeError('Open the configured VVideo screen first; expected one process')
+        raise RuntimeError('Open the configured vvideo screen first; expected one process')
     def gestures():
         for _ in range(12//args.bounce_size):
             for reverse in (False,True):

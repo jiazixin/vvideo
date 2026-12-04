@@ -37,7 +37,7 @@ def main():
     process = subprocess.Popen(["adb", "install", "-r", str(apk)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     try:
         deadline = time.monotonic() + 60
-        label = "VVideo" if args.package == "dev.vvideo" else args.package
+        label = "vvideo" if args.package == "dev.vvideo" else args.package
         while process.poll() is None and time.monotonic() < deadline:
             try:
                 adb("shell", "uiautomator", "dump", "/sdcard/vvideo-installer-helper.xml", stdout=subprocess.DEVNULL)

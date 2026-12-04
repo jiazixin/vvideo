@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Drive VVideo's synthetic media/large/representative UI on the foreground phone.
+"""Drive vvideo's synthetic media/large/representative UI on the foreground phone.
 
 Use with the configured profile APK and a separate memory collector. This host
 driver avoids adding an instrumentation runner to the production process. It
-touches only VVideo, uses observed accessibility bounds, and preserves its own
+touches only vvideo, uses observed accessibility bounds, and preserves its own
 cycle/error log. It does not install, configure or change device policies.
 """
 import argparse
@@ -36,7 +36,7 @@ def snapshot():
         raise RuntimeError("A different app owns the foreground UI")
     nodes = [n for n in all_nodes if n.get("package") == PACKAGE]
     if not nodes:
-        raise RuntimeError("VVideo is not the foreground UI; stop without touching other apps")
+        raise RuntimeError("vvideo is not the foreground UI; stop without touching other apps")
     if any("无法播放这个媒体" in n.get("text", "") for n in nodes):
         raise RuntimeError("Visible playback error; preserve failure")
     return nodes
@@ -72,7 +72,7 @@ def main():
     width, height = map(int, size[-1])
     pid = adb("shell", "pidof", PACKAGE).strip()
     if not re.fullmatch(r"\d+", pid):
-        raise RuntimeError("Open the configured VVideo app first")
+        raise RuntimeError("Open the configured vvideo app first")
     start = time.monotonic()
     cycles = 0
     def swipe(reverse=False):
@@ -140,7 +140,7 @@ def main():
     try:
         while time.monotonic() - start < args.minutes * 60:
             if adb("shell", "pidof", PACKAGE).strip() != pid:
-                raise RuntimeError("VVideo process changed during workload")
+                raise RuntimeError("vvideo process changed during workload")
             print(f"stage=album seconds={time.monotonic()-start:.1f}", flush=True)
             directory("large")
             for reverse in (False, True):

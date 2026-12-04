@@ -1,7 +1,7 @@
-VVideo
+vvideo
 Copyright 2026 jzx
 
-VVideo is free software: you can redistribute it and/or modify it under the
+vvideo is free software: you can redistribute it and/or modify it under the
 terms of the GNU General Public License as published by the Free Software
 Foundation, either version 3 of the License, or (at your option) any later
 version. See LICENSE for the full text.
@@ -15,4 +15,4 @@ later, Copyright Nikolai Kudashov, 2013-2018:
   android/app/src/main/kotlin/dev/vvideo/feature/library/album/AlbumGeometry.kt
     cell sizing and corner radii from ChatMessageCell
 
-VVideo is not affiliated with Telegram and does not use its name or logo.
+vvideo is not affiliated with Telegram and does not use its name or logo.

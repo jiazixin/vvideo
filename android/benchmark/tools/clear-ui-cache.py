@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Clear VVideo's local cache through its visible storage confirmation.
+"""Clear vvideo's local cache through its visible storage confirmation.
 
 Only use when the storage screen is already open and cache clearing is intended.
 Checks foreground ownership and the confirmation copy before touching anything.

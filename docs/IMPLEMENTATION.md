@@ -1,4 +1,4 @@
-# VVideo 开发说明：扫描与存储性能
+# vvideo 开发说明：扫描与存储性能
 
 日期：2026-10-09。状态：**施工要求与实现方案；首版已有可执行 Go 代码与行为/规模测试，实际完成范围及限制见 [验证记录](ACCEPTANCE.md)。** 本文是服务端性能实现的规范入口；产品行为、配置和验收目标以 [DESIGN.md](DESIGN.md) 为准。参考项目证据与取舍见 [性能决策](decisions/2026-10-09-scan-storage-performance.md)，分阶段任务及测试契约见 [实施计划](plans/2026-10-09-server-performance.md)。
 

@@ -1,4 +1,4 @@
-# VVideo Android
+# vvideo Android
 
 Native Kotlin/Compose UI with Media3 playback. `:app` owns navigation, data access and settings (ViewModels read and write through `data/library/LibraryRepository`, which wraps the HTTP API and the Room bookmarks; server values such as media kind and sort order become enums at that boundary); `:core:media` owns the player, versioned video cache and bounded prefetch; `:benchmark` is a separate self-instrumenting Macrobenchmark APK.
 
@@ -60,7 +60,7 @@ forcing GC or changing the UI:
 python3 scripts/measure-device-memory.py --output test-results/memory-ui --interval 10
 ```
 
-Start with VVideo running and drive the documented browsing/playback workload
+Start with vvideo running and drive the documented browsing/playback workload
 throughout. Record the build and conditions alongside the output. The collector
 requires a stable process, preserves raw PSS/Java/native/graphics/battery dumps,
 and compares complete 5–10 and 25–30 minute windows. Missing or incomplete data
@@ -97,7 +97,7 @@ The guarded frame entry point uses the existing Perfetto calculation without cha
 python3 android/benchmark/tools/measure-ui-frames.py --output android/app/build/outputs/ui-redesign/frames --trace-processor test-results/toolchains/trace_processor_shell --prewarm --rounds 3
 ```
 
-Run from the repository root, with ADB on PATH and the configured app open. The driver uses the existing repository's ADB/XML helpers, operates only observed VVideo controls, and checks the foreground before each touch. It stops if the process changes or the UI cannot be identified. Run the existing frame/memory collectors separately against the installed profile APK. This local synthetic workload does not include the previous Linux 4K fixture or establish full NAS performance. See the [implementation and verification record](../docs/plans/2026-10-10-android-ui-execution.md).
+Run from the repository root, with ADB on PATH and the configured app open. The driver uses the existing repository's ADB/XML helpers, operates only observed vvideo controls, and checks the foreground before each touch. It stops if the process changes or the UI cannot be identified. Run the existing frame/memory collectors separately against the installed profile APK. This local synthetic workload does not include the previous Linux 4K fixture or establish full NAS performance. See the [implementation and verification record](../docs/plans/2026-10-10-android-ui-execution.md).
 
 To prepare an intentionally cold local-cache run, use the app confirmation flow:
 

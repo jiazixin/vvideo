@@ -1,6 +1,6 @@
-<p align="center"><img src="docs/assets/logo.svg" width="96" height="96" alt="VVideo logo"></p>
+<p align="center"><img src="docs/assets/logo.svg" width="96" height="96" alt="vvideo logo"></p>
 
-<h1 align="center">VVideo</h1>
+<h1 align="center">vvideo</h1>
 
 <p align="center">
   A self-hosted media server for Linux/NAS and a native Android app for browsing and playing a folder-organized photo and video library.
@@ -19,7 +19,7 @@
 
 ---
 
-VVideo indexes an existing media library where it already lives. A Go service scans your folders, extracts metadata and covers, and serves the original bytes over HTTP. A Kotlin/Jetpack Compose app shows each folder as an album feed and plays videos full screen with a vertical swipe between them. Originals stay read-only: there is no transcoding, renaming or moving of files.
+vvideo indexes an existing media library where it already lives. A Go service scans your folders, extracts metadata and covers, and serves the original bytes over HTTP. A Kotlin/Jetpack Compose app shows each folder as an album feed and plays videos full screen with a vertical swipe between them. Originals stay read-only: there is no transcoding, renaming or moving of files.
 
 <p align="center">
   <img src="docs/assets/mockups/01-home-libraries.png" width="200" alt="Home screen mockup">
@@ -132,7 +132,7 @@ bin/vvideo --config configs/config.local.yaml
 Put the SQLite data directory on the server's local disk, not on SMB/NFS; media folders may be network mounts. For a release build, stamp the version with `-ldflags "-X main.version=v1.0.0"`; otherwise `--version` reports the version Go derives from Git, printed like `vvideo v1.0.0 (revision=0123456789ab)`.
 
 ```text
-vvideo - serve an existing media library to the VVideo Android app
+vvideo - serve an existing media library to the vvideo Android app
 
 Usage:
   vvideo [options]
@@ -256,4 +256,4 @@ The API is designed for a trusted home network. Use a long random token, restric
 
 Copyright 2026 jzx. Licensed under the [GNU General Public License v3.0 or later](LICENSE).
 
-The Android album layout is ported from [Telegram for Android](https://github.com/DrKLO/Telegram) (GPL-2.0-or-later); see [NOTICE](NOTICE). VVideo is not affiliated with Telegram.
+The Android album layout is ported from [Telegram for Android](https://github.com/DrKLO/Telegram) (GPL-2.0-or-later); see [NOTICE](NOTICE). vvideo is not affiliated with Telegram.

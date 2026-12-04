@@ -16,7 +16,7 @@ class BenchmarkKeepAliveService : Service() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(
                 channel,
-                "VVideo device validation",
+                "vvideo device validation",
                 NotificationManager.IMPORTANCE_LOW,
             ),
         )
@@ -24,7 +24,7 @@ class BenchmarkKeepAliveService : Service() {
             1,
             Notification.Builder(this, channel)
                 .setSmallIcon(android.R.drawable.stat_notify_sync)
-                .setContentTitle("VVideo device validation")
+                .setContentTitle("vvideo device validation")
                 .setContentText("Measuring the foreground app; ends with the test")
                 .setOngoing(true).build(),
         )

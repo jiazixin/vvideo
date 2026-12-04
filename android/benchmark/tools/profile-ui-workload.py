@@ -23,7 +23,7 @@ def require_foreground():
     state = adb("shell", "dumpsys", "activity", "activities")
     resumed = [line for line in state.splitlines() if "topResumedActivity=" in line]
     if not resumed or not any(" dev.vvideo/" in line for line in resumed):
-        raise RuntimeError("VVideo left the foreground; workload stopped")
+        raise RuntimeError("vvideo left the foreground; workload stopped")
 
 
 def snapshot():
@@ -50,7 +50,7 @@ def main():
     width, height = map(int, size[-1])
     pid = adb("shell", "pidof", "dev.vvideo").strip()
     if not re.fullmatch(r"\d+", pid):
-        raise RuntimeError("Open VVideo with the synthetic fixture first")
+        raise RuntimeError("Open vvideo with the synthetic fixture first")
 
     def tap(node):
         require_foreground()

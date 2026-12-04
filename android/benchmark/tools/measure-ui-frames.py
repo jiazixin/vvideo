@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Run the existing Perfetto collector with VVideo foreground action guards.
+"""Run the existing Perfetto collector with vvideo foreground action guards.
 
 The frame formula, scroll counts, cache options and original trace outputs are
 unchanged. Every injected swipe first checks the resumed app, so a user leaving
-VVideo aborts the capture rather than sending gestures to another application.
+vvideo aborts the capture rather than sending gestures to another application.
 """
 import importlib.util
 from pathlib import Path

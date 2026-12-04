@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sample the running VVideo process without changing its UI or forcing GC.
+"""Sample the running vvideo process without changing its UI or forcing GC.
 
 Drive the intended workload separately. Keep the APK/build, workload and cache
 conditions alongside the output. A passing PSS result does not imply functional
@@ -66,7 +66,7 @@ def main():
             parser.error("Use a new output directory")
         pid = adb("shell", "pidof", PACKAGE).strip()
         if not re.fullmatch(r"\d+", pid):
-            raise RuntimeError("Open VVideo first; expected one running process")
+            raise RuntimeError("Open vvideo first; expected one running process")
         (args.output / "conditions.json").write_text(json.dumps(dict(
             pid=int(pid), interval_seconds=args.interval, duration_seconds=1800,
             started=datetime.datetime.now().astimezone().isoformat()), indent=2))
@@ -76,7 +76,7 @@ def main():
         while time.monotonic() - start < 1800:
             seconds = time.monotonic() - start
             if adb("shell", "pidof", PACKAGE).strip() != pid:
-                raise RuntimeError("VVideo process changed; retain partial data and inspect failure")
+                raise RuntimeError("vvideo process changed; retain partial data and inspect failure")
             text = adb("shell", "dumpsys", "meminfo", PACKAGE)
             battery = adb("shell", "dumpsys", "battery")
             (args.output / f"sample-{index:03d}.txt").write_text(

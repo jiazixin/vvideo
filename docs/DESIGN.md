@@ -1,4 +1,4 @@
-# VVideo：媒体库与安卓播放设计
+# vvideo：媒体库与安卓播放设计
 
 日期：2026-10-08（Asia/Shanghai）
 
@@ -256,7 +256,7 @@ Go 可额外按 MP4 box 结构记录 moov 偏移、长度以及必要初始化�
 
 ## 性能验收计划
 
-目标机：用户的 iQOO 12 Pro。2026-10-09 已通过 USB / ADB 连接，核实系统为 Android 15 / API 35，并完成临时 SDK 测试 APK 的安装、启动和卸载，见 [环境验证记录](ACCEPTANCE.md)。后续 VVideo 的编码、温度和性能结果见验证记录；环境检查不代表产品验收。产品性能采用 release/profileable 构建测试，不能用环境检查、桌面交互示意或 debug 模式得出真机性能结论。
+目标机：用户的 iQOO 12 Pro。2026-10-09 已通过 USB / ADB 连接，核实系统为 Android 15 / API 35，并完成临时 SDK 测试 APK 的安装、启动和卸载，见 [环境验证记录](ACCEPTANCE.md)。后续 vvideo 的编码、温度和性能结果见验证记录；环境检查不代表产品验收。产品性能采用 release/profileable 构建测试，不能用环境检查、桌面交互示意或 debug 模式得出真机性能结论。
 
 ### 高刷新率策略
 

@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-const usage = `vvideo - serve an existing media library to the VVideo Android app
+const usage = `vvideo - serve an existing media library to the vvideo Android app
 
 Usage:
   vvideo [options]

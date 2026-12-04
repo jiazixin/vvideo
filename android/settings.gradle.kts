@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "VVideo"
+rootProject.name = "vvideo"
 include(":app", ":core:media", ":benchmark")

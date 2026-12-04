@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">VVideo</string>
+    <string name="app_name">vvideo</string>
     <string name="initializing">正在准备媒体库…</string>
     <string name="connect">连接</string>
     <string name="server_address">服务地址</string>
@@ -47,7 +47,7 @@
     <string name="calculating">正在计算…</string>
     <string name="cache_images">图片与封面</string>
     <string name="invalid_address">请检查服务地址和令牌；令牌须为 1–4096 个字符，不能包含空格、换行或中文。</string>
-    <string name="home_title">VVideo</string>
+    <string name="home_title">vvideo</string>
     <string name="status_connecting">连接中…</string>
     <string name="status_waiting_network">等待网络…</string>
     <string name="status_bad_token">凭据无效</string>
@@ -120,7 +120,7 @@
     <string name="display_section">显示</string>
     <string name="verify_connection">重新检测连接</string>
     <string name="connection_count">已连接 · %1$d 个媒体库</string>
-    <string name="app_version">VVideo %1$s · 仅限局域网</string>
+    <string name="app_version">vvideo %1$s · 仅限局域网</string>
     <string name="cache_max">上限 %1$d GB</string>
     <string name="cache_reclaim">超出部分会在后台回收</string>
     <string name="clear_pause">播放会先暂停</string>

@@ -1,4 +1,4 @@
-# Contributing to VVideo
+# Contributing to vvideo
 
 Thanks for helping. This guide covers the development setup, the conventions the code follows and the checks a change must pass. Product behavior and performance targets live in [DESIGN.md](DESIGN.md); please read the parts that touch your change first.
 
