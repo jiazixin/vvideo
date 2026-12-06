@@ -28,6 +28,21 @@ MediaEngine 默认采用非隔离并发语义，播放器的 UIKit 接口显式�
 3. 打开工程，选择 `vvideo` scheme 和该 iPhone。在 Signing & Capabilities 核对自动管理签名与解析出的团队。按 Run 构建并安装，按手机上的系统提示信任开发者。
 4. Personal Team 的 provisioning profile 自签发起 **7 天**到期。到期前用同一账户、团队和 Bundle ID 再次 Run，覆盖安装。卸载会清除应用容器，因此保留书签时应直接覆盖。7 天覆盖安装后的数据保留仍需在目标设备实测。[Apple 账户与 Personal Team 限制](https://developer.apple.com/help/account/basics/about-your-developer-account/)
 
+### 使用发布版未签名 IPA 侧载自签
+
+推送 `vX.Y.Z` tag 后，[发布工作流](../.github/workflows/release.yml) 会在 GitHub Releases 附带 `vvideo_<版本>_ios_unsigned.ipa`（不含签名与描述文件，无法直接安装到未越狱 iPhone）。如使用 Sideloadly、AltStore、SideStore 等工具侧载：
+
+1. 下载对应版本的 `vvideo_<版本>_ios_unsigned.ipa`，并在侧载工具中使用自己的 Apple ID 重签安装。
+2. 7 天续签或升级时保持同一 Apple ID 与重签后的 Bundle ID 覆盖安装，不要先卸载，以免清除应用容器中的连接设置与浏览书签。
+3. 如需在本机直接生成并校验同样的未签名 Release IPA，可从仓库根运行：
+
+```sh
+sh scripts/package-ios-unsigned-ipa.sh \
+  --version 1.1.8 \
+  --build-number 1001008 \
+  --output ios/build/vvideo_1.1.8_ios_unsigned.ipa
+```
+
 ## 构建与测试
 
 从仓库根运行。模拟器与通用设备编译无需 Local.xcconfig。先核对 Xcode 的活动开发目录和已安装的 iOS 18.6 模拟器，下面的设备名称须与本机设备列表相符。如使用 UDID，将 destination 改为 `platform=iOS Simulator,id=<UDID>`。

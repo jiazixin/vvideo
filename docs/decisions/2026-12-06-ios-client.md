@@ -4,7 +4,7 @@
 
 ## 背景与目标
 
-- **目标与分发**：面向个人自用，不上架 App Store、不购买付费开发者账号，由本机通过免费 Apple ID 电脑自签（Xcode / Sideloadly 等，需接受 7 天续签与单设备最多 3 个自签应用限制）安装到个人设备。不构建或发布公开分发 IPA。
+- **目标与分发**：面向个人自用，不上架 App Store、不购买付费开发者账号，由个人通过免费 Apple ID 电脑自签（Xcode）或侧载重签工具（Sideloadly / AltStore / SideStore 等，需接受 7 天续签与单设备最多 3 个自签应用限制）安装到个人设备。发布工作流随 Release 附带**未签名 IPA**（`vvideo_<版本>_ios_unsigned.ipa`，不含证书、描述文件与个人团队标识）供个人自签工具重签，不提供可直接安装的公开签名 IPA。
 - **目标设备与系统**：iPhone 15 Pro Max（120 Hz ProMotion，A17 Pro），最低部署目标 **iOS 18.0**。
 - **工具链**：本地已核实 **Xcode 26.3（Swift 6.2.4）**、iOS 26.2 SDK、工具链自带 `swift format 6.2.3`。
 - **交付范围**：一次性对齐截至 `v1.1.7` 的现有 Android 全部产品功能与 HTTP API 契约（以 [DESIGN.md](../DESIGN.md) 与 [API.md](../API.md) 为单一来源）。服务端 API、目录规则和性能门槛不变。
@@ -88,6 +88,7 @@
   - 本地包 `MediaEngine` 单元测试（缓存键版本隔离、Range 代理、LRU 预算与清理、索引提示预取与取消、引擎路由与回退）。
   - 主应用单元测试（API DTO/错误码/RFC 3339 毫秒时间解析、Telegram 拼图布局、双向分页窗口与 409 重定位、书签 SQLite 持久化与回退、连击 seek 链、连接地址拆分校验、缓存协调）。
   - 模拟器端到端与 UI 测试（连接本地合成媒体 Go 服务，验证双列目录卡片、相册浏览、搜索、视频切换播放、照片缩放翻页与缓存清理）。
-  - 真机通用架构编译（`generic/platform=iOS`，`CODE_SIGNING_ALLOWED=NO`，Debug 与 Release）确认零编译链接错误。
+  - 真机通用架构编译（`generic/platform=iOS`，`CODE_SIGNING_ALLOWED=NO`，Debug 与 Release）与未签名 Release IPA 归档校验确认零编译链接错误。
+  - GitHub Actions CI（`macos-26`）在每次推送 `main` 与 PR 自动执行 `swift format lint --strict`、`Package.resolved` 锁定依赖解析、`vvideoTests` 与 `MediaEngine` iOS 模拟器单元测试、无签名真机 Debug 构建以及未签名 Release IPA 归档校验；UI 测试、真实 Go 服务端到端测试与真机性能测量不在 CI 中运行。
 - **真机性能验收（待连接 iPhone 15 Pro Max 后补齐）**：
   - 在用户 iPhone 15 Pro Max 上使用电脑免费自签的 Release 构建测量 120 Hz ProMotion 相册滚动、AVPlayer / libmpv 首帧与拖动、双引擎切换、30 分钟内存稳定性和 7 天覆盖重签后的书签保留。未在真机测量的项目在验收记录中如实标记未验证，不以模拟器替代真机性能结论。

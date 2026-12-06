@@ -98,6 +98,130 @@ jobs:
           :app:assembleDebug :app:assembleProfile :app:assembleRelease
           :app:assembleDebugAndroidTest :core:media:assembleDebugAndroidTest :benchmark:assembleProfile
 
+  ios:
+    name: iOS 检查、测试与构建
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 选择 Xcode
+        run: |
+          if [ -d /Applications/Xcode_26.3.app ]; then
+            sudo xcode-select -s /Applications/Xcode_26.3.app
+          fi
+          xcodebuild -version
+          swift --version
+          swift format --version
+      # Cache the shared SwiftPM download cache (used by both the app project
+      # and the local MediaEngine package).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm
+          key: ${{ runner.os }}-spm-${{ hashFiles('ios/vvideo.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'ios/Packages/MediaEngine/Package.swift') }}
+          restore-keys: |
+            ${{ runner.os }}-spm-
+      - name: swift-format 检查
+        run: |
+          swift format lint --strict --parallel --recursive \
+            ios/vvideo ios/vvideoTests ios/vvideoUITests \
+            ios/Packages/MediaEngine/Sources ios/Packages/MediaEngine/Tests
+      - name: 解析锁定依赖
+        run: |
+          xcodebuild -resolvePackageDependencies \
+            -project ios/vvideo.xcodeproj \
+            -scheme vvideo \
+            -onlyUsePackageVersionsFromResolvedFile \
+            -derivedDataPath ios/build/DerivedData
+      - name: 选择可用 iPhone 模拟器
+        run: |
+          sim_id=$(python3 - <<'PY'
+          import re, subprocess, sys
+          try:
+              out = subprocess.check_output(
+                  [
+                      "xcodebuild", "-showdestinations",
+                      "-project", "ios/vvideo.xcodeproj",
+                      "-scheme", "vvideo",
+                      "-derivedDataPath", "ios/build/DerivedData",
+                      "-onlyUsePackageVersionsFromResolvedFile",
+                  ],
+                  text=True,
+                  stderr=subprocess.STDOUT,
+              )
+          except subprocess.CalledProcessError as exc:
+              print(exc.output, file=sys.stderr)
+              sys.exit(exc.returncode)
+          candidates = []
+          for line in out.splitlines():
+              if "platform:iOS Simulator" not in line or "placeholder" in line:
+                  continue
+              m_id = re.search(r"id:([0-9A-Fa-f-]+)", line)
+              m_name = re.search(r"name:([^,}]+)", line)
+              m_os = re.search(r"OS:([^,}]+)", line)
+              if m_id and m_name:
+                  name = m_name.group(1).strip()
+                  if name.startswith("iPhone"):
+                      candidates.append((m_os.group(1).strip() if m_os else "", name, m_id.group(1)))
+          if not candidates:
+              print("no available iPhone simulator destination found", file=sys.stderr)
+              print(out, file=sys.stderr)
+              sys.exit(1)
+          candidates.sort(
+              key=lambda c: (
+                  tuple(int(p) for p in c[0].split(".") if p.isdigit()),
+                  "Pro Max" in c[1],
+                  "Pro" in c[1],
+                  c[1],
+              ),
+              reverse=True,
+          )
+          chosen = candidates[0]
+          print(f"Selected simulator: OS={chosen[0]} name={chosen[1]} id={chosen[2]}", file=sys.stderr)
+          print(chosen[2])
+          PY
+          )
+          echo "IOS_SIMULATOR_ID=$sim_id" >> "$GITHUB_ENV"
+      # UI tests and device frame/memory measurements are not run here.
+      - name: 主应用单元测试
+        run: |
+          xcodebuild test \
+            -project ios/vvideo.xcodeproj \
+            -scheme vvideo \
+            -destination "platform=iOS Simulator,id=$IOS_SIMULATOR_ID" \
+            -only-testing:vvideoTests \
+            -derivedDataPath ios/build/DerivedData \
+            -onlyUsePackageVersionsFromResolvedFile \
+            CODE_SIGNING_ALLOWED=NO
+      - name: MediaEngine 单元测试
+        run: |
+          (cd ios/Packages/MediaEngine && xcodebuild test \
+            -scheme MediaEngine \
+            -destination "platform=iOS Simulator,id=$IOS_SIMULATOR_ID" \
+            -derivedDataPath ../../build/DerivedData-MediaEngine \
+            CODE_SIGNING_ALLOWED=NO)
+      - name: 无签名真机 Debug 构建
+        run: |
+          xcodebuild build \
+            -project ios/vvideo.xcodeproj \
+            -scheme vvideo \
+            -configuration Debug \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath ios/build/DerivedData \
+            -onlyUsePackageVersionsFromResolvedFile \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM=""
+      - name: 无签名 Release 归档与 IPA 校验
+        run: |
+          sh scripts/package-ios-unsigned-ipa.sh \
+            --version 0.0.0-ci \
+            --build-number 1 \
+            --output "$RUNNER_TEMP/vvideo_ci_ios_unsigned.ipa" \
+            --derived-data ios/build/DerivedData
+
   release-snapshot:
     name: GoReleaser 快照构建
     runs-on: ubuntu-24.04
@@ -116,6 +240,6 @@ jobs:
           distribution: goreleaser
           version: v2.18.3
           install-only: true
-      # The signed APK is only built for tags, so the snapshot has none.
+      # The signed APK and unsigned IPA are only built for tags, so the snapshot has none.
       - run: goreleaser check
       - run: goreleaser release --snapshot --clean

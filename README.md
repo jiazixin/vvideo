@@ -118,6 +118,7 @@ HEIC/HEIF 照片（如 iPhone 拍摄的切块图）的尺寸、旋转和拍摄�
 
 - `vvideo_<版本>_linux_amd64.tar.gz` 和 `vvideo_<版本>_linux_arm64.tar.gz` 仅包含服务端程序 `vvideo`、配置示例 `config.example.yaml` 和 `LICENSE`，三个文件都在包的根目录。解压后，将示例复制为 `config.local.yaml`，设置媒体目录和私密令牌，再运行 `./vvideo --config ./config.local.yaml`。运行仍需上表的 FFmpeg。
 - `vvideo_<版本>_android.apk`：正式签名的安卓应用。它与本地构建的 debug、profile、device 包签名不同，手机上已装开发构建时要先卸载才能安装，应用内的书签和设置会丢失。
+- `vvideo_<版本>_ios_unsigned.ipa`：**未签名**的 iOS Release 应用包（不含签名证书、描述文件与个人团队标识），无法直接安装，仅供个人通过 Sideloadly、AltStore、SideStore 等自签工具用免费 Apple ID 重签后安装与 7 天续签；详见 [ios/README.md](ios/README.md)。
 - `checksums.txt`：以上文件的 SHA-256。
 
 ### 运行服务端
@@ -221,7 +222,7 @@ go test ./...
 android/gradlew -p android :app:testDebugUnitTest :core:media:testDebugUnitTest :app:lintDebug :core:media:lintDebug
 ```
 
-每次推送到 `main` 和每个 PR 都会运行 [GitHub Actions CI](.github/workflows/ci.yml)：Go 部分检查模块校验、`tidy -diff`、`gofmt`、`goimports`、`go vet`（Linux 两架构及 macOS）、Staticcheck、`go test -race`、govulncheck 和 Linux amd64/arm64 交叉编译；安卓部分运行 ktlint、单元测试、零警告 Lint、debug/profile/release 构建，并编译设备测试与 benchmark APK。CI 还用 GoReleaser 快照检查发布配置。推送 `vX.Y.Z` tag 时，[发布工作流](.github/workflows/release.yml) 用仓库 Secrets 中的密钥签名 APK，再用 GoReleaser 发布服务端压缩包和 APK；签名方式见 [android/README.md](android/README.md#release-signing)。真机测试和性能测量需要手机，不在 CI 中运行。
+每次推送到 `main` 和每个 PR 都会运行 [GitHub Actions CI](.github/workflows/ci.yml)：Go 部分检查模块校验、`tidy -diff`、`gofmt`、`goimports`、`go vet`（Linux 两架构及 macOS）、Staticcheck、`go test -race`、govulncheck 和 Linux amd64/arm64 交叉编译；安卓部分运行 ktlint、单元测试、零警告 Lint、debug/profile/release 构建，并编译设备测试与 benchmark APK；iOS 部分在 `macos-26` 上运行 `swift format lint --strict`、`Package.resolved` 锁定依赖解析、`vvideoTests` 与 `MediaEngine` 模拟器单元测试、无签名真机 Debug 构建以及未签名 Release IPA 归档校验。CI 还用 GoReleaser 快照检查发布配置。推送 `vX.Y.Z` tag 时，[发布工作流](.github/workflows/release.yml) 用仓库 Secrets 中的密钥签名 APK、并行构建并校验未签名 iOS IPA，再用 GoReleaser 发布服务端压缩包、APK、未签名 IPA 与校验和；签名与自签方式见 [android/README.md](android/README.md#release-signing) 和 [ios/README.md](ios/README.md)。UI 测试、真机测试和性能测量不在 CI 中运行。
 
 `scripts/generate-media.py <目录>` 生成一个小型合成媒体库（MP4、MKV、TS、MOV 容器中的 H.264、HEVC、AV1 视频，以及照片），用于本地测试。不要提交真实媒体、令牌或服务器地址。
 

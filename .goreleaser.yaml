@@ -33,12 +33,13 @@ archives:
       - src: configs/config.example.yaml
         strip_parent: true
 
-# The release workflow places the signed APK here before GoReleaser runs.
+# The release workflow places the signed APK and unsigned IPA here before GoReleaser runs.
 checksum:
   name_template: checksums.txt
   algorithm: sha256
   extra_files:
     - glob: bin/android/*.apk
+    - glob: bin/ios/*.ipa
 
 snapshot:
   version_template: "{{ incpatch .Version }}-snapshot+{{ .ShortCommit }}"
@@ -50,3 +51,4 @@ release:
   prerelease: auto
   extra_files:
     - glob: bin/android/*.apk
+    - glob: bin/ios/*.ipa
