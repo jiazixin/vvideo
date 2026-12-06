@@ -213,9 +213,24 @@ func (i *Index) PublishProbedTimes(ctx context.Context) (int64, error) {
 		err = i.Store.Write(ctx, 0, func(tx *sql.Tx) error {
 			batchMoved = 0
 			directories := map[int64]bool{}
+			const stale = "FROM entries WHERE media_id=? AND version=? AND effective_time!=(SELECT effective_time FROM versions WHERE media_id=? AND version=?)"
+			findDirs, err := tx.PrepareContext(ctx, "SELECT DISTINCT directory_id "+stale)
+			if err != nil {
+				return err
+			}
+			defer findDirs.Close()
+			updateEntries, err := tx.PrepareContext(ctx, "UPDATE entries SET effective_time=(SELECT effective_time FROM versions WHERE media_id=? AND version=?) WHERE rowid IN (SELECT rowid "+stale+")")
+			if err != nil {
+				return err
+			}
+			defer updateEntries.Close()
+			finishJob, err := tx.PrepareContext(ctx, "UPDATE jobs SET state='done' WHERE id=? AND state='probed'")
+			if err != nil {
+				return err
+			}
+			defer finishJob.Close()
 			for _, p := range batch {
-				const stale = "FROM entries WHERE media_id=? AND version=? AND effective_time!=(SELECT effective_time FROM versions WHERE media_id=? AND version=?)"
-				rows, err := tx.QueryContext(ctx, "SELECT DISTINCT directory_id "+stale, p.media, p.version, p.media, p.version)
+				rows, err := findDirs.QueryContext(ctx, p.media, p.version, p.media, p.version)
 				ids, err := storage.Collect(rows, err, scanID)
 				if err != nil {
 					return err
@@ -223,7 +238,7 @@ func (i *Index) PublishProbedTimes(ctx context.Context) (int64, error) {
 				for _, id := range ids {
 					directories[id] = true
 				}
-				result, err := tx.ExecContext(ctx, "UPDATE entries SET effective_time=(SELECT effective_time FROM versions WHERE media_id=? AND version=?) WHERE rowid IN (SELECT rowid "+stale+")", p.media, p.version, p.media, p.version, p.media, p.version)
+				result, err := updateEntries.ExecContext(ctx, p.media, p.version, p.media, p.version, p.media, p.version)
 				if err != nil {
 					return err
 				}
@@ -232,13 +247,20 @@ func (i *Index) PublishProbedTimes(ctx context.Context) (int64, error) {
 					return err
 				}
 				batchMoved += n
-				if _, err = tx.ExecContext(ctx, "UPDATE jobs SET state='done' WHERE id=? AND state='probed'", p.id); err != nil {
+				if _, err = finishJob.ExecContext(ctx, p.id); err != nil {
 					return err
 				}
 			}
-			for id := range directories {
-				if _, err := tx.ExecContext(ctx, "UPDATE directories SET revision=revision+1 WHERE id=?", id); err != nil {
+			if len(directories) > 0 {
+				bumpRev, err := tx.PrepareContext(ctx, "UPDATE directories SET revision=revision+1 WHERE id=?")
+				if err != nil {
 					return err
+				}
+				defer bumpRev.Close()
+				for id := range directories {
+					if _, err := bumpRev.ExecContext(ctx, id); err != nil {
+						return err
+					}
 				}
 			}
 			return nil

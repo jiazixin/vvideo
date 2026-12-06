@@ -99,9 +99,17 @@ func ExtraFilePath() string {
 	return "/proc/self/fd/3"
 }
 
-// Run probes the open file f, the published version e, with ffprobe and, for
-// images, its EXIF header.
+// Run probes the open file f, the published version e, with a pure-Go fast path
+// for common image formats and ffprobe for videos or unrecognized images.
 func Run(ctx context.Context, f *os.File, e library.Entry) (Result, error) {
+	if e.Kind == "image" && ctx.Err() == nil {
+		if r, ok := probeImageFast(f, e); ok {
+			return r, nil
+		}
+		if _, err := f.Seek(0, io.SeekStart); err != nil {
+			return Result{}, err
+		}
+	}
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-show_entries", ffprobeEntries, "-of", "json", ExtraFilePath())

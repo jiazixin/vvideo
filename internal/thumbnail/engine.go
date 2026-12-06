@@ -44,6 +44,8 @@ const (
 	maxFreeSpaceGuard = 5_000_000_000
 	// touchInterval coalesces cover accesses into one durable write.
 	touchInterval = time.Minute
+	// maxTrackedTouches bounds the in-memory touch coalescing maps.
+	maxTrackedTouches = 16384
 	// coverFilter scales covers to at most 640 px on either side and
 	// coverQuality is the WebP quality; keep both in step with
 	// probe.Parameters, which names them in the cache key.
@@ -90,17 +92,20 @@ type Metrics struct {
 // removed while it is being served. budget serializes the byte ledger with
 // publication, eviction and reconciliation.
 type Engine struct {
-	Logger      *slog.Logger // nil discards
-	Config      config.Config
-	Queue       *jobs.Queue
-	Parameters  string
-	Metrics     Metrics
-	mu          sync.Mutex
-	pins        map[string]int
-	deleting    map[string]bool
-	budget      sync.Mutex
-	composing   map[string]*composition
-	workerSlots chan struct{}
+	Logger       *slog.Logger // nil discards
+	Config       config.Config
+	Queue        *jobs.Queue
+	Parameters   string
+	Metrics      Metrics
+	mu           sync.Mutex
+	pins         map[string]int
+	deleting     map[string]bool
+	touched      map[string]int64
+	dirtyTouches map[string]int64
+	waiters      map[string][]chan struct{}
+	budget       sync.Mutex
+	composing    map[string]*composition
+	workerSlots  chan struct{}
 }
 
 // New returns an Engine for the configured cache directory and cover settings.
@@ -108,6 +113,8 @@ func New(c config.Config, q *jobs.Queue) *Engine {
 	return &Engine{
 		Config: c, Queue: q, Parameters: probe.Parameters(c.Thumbnail.Percent),
 		pins: make(map[string]int), deleting: make(map[string]bool),
+		touched: make(map[string]int64), dirtyTouches: make(map[string]int64),
+		waiters:   make(map[string][]chan struct{}),
 		composing: make(map[string]*composition), workerSlots: make(chan struct{}, max(1, c.Workers.Thumbnail)),
 	}
 }
@@ -147,18 +154,123 @@ func (e *Engine) openKey(key string) (*os.File, func(), error) {
 	return f, release, nil
 }
 
-// Touch records an access to item's cover for LRU eviction, writing at most
-// once per touchInterval per cover. Failures are ignored.
+// Touch records an access to item's cover for LRU eviction, coalescing
+// repeated accesses in memory and flushing updates in bounded batches.
 func (e *Engine) Touch(ctx context.Context, item library.Entry) {
 	e.touchKey(ctx, e.Key(item))
 }
 
 func (e *Engine) touchKey(ctx context.Context, key string) {
-	now := e.Queue.Now()
-	e.Queue.Store.Write(ctx, 0, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, "UPDATE thumbnails SET accessed=? WHERE key=? AND accessed<?", now.UnixMilli(), key, now.Add(-touchInterval).UnixMilli())
-		return err
+	nowMS := e.Queue.Now().UnixMilli()
+	var flush bool
+	e.mu.Lock()
+	if e.touched == nil {
+		e.touched = make(map[string]int64)
+	}
+	if e.dirtyTouches == nil {
+		e.dirtyTouches = make(map[string]int64)
+	}
+	if prev, ok := e.touched[key]; ok && nowMS-prev < touchInterval.Milliseconds() {
+		e.mu.Unlock()
+		return
+	}
+	if len(e.touched) >= maxTrackedTouches {
+		clear(e.touched)
+	}
+	if len(e.dirtyTouches) >= maxTrackedTouches {
+		clear(e.dirtyTouches)
+	}
+	e.touched[key] = nowMS
+	e.dirtyTouches[key] = nowMS
+	flush = len(e.dirtyTouches) >= storage.BatchSize
+	e.mu.Unlock()
+	if flush {
+		_ = e.FlushTouches(ctx)
+	}
+}
+
+// FlushTouches persists coalesced cover LRU access timestamps in bounded
+// transactions. LRU timestamps are advisory, so individual callers ignore
+// transient write errors while Evict and Shutdown call FlushTouches explicitly.
+func (e *Engine) FlushTouches(ctx context.Context) error {
+	type touchItem struct {
+		key string
+		at  int64
+	}
+	for {
+		var batch []touchItem
+		e.mu.Lock()
+		if len(e.dirtyTouches) == 0 {
+			e.mu.Unlock()
+			return nil
+		}
+		batch = make([]touchItem, 0, min(len(e.dirtyTouches), storage.BatchSize))
+		for k, at := range e.dirtyTouches {
+			batch = append(batch, touchItem{key: k, at: at})
+			delete(e.dirtyTouches, k)
+			if len(batch) >= storage.BatchSize {
+				break
+			}
+		}
+		e.mu.Unlock()
+		err := e.Queue.Store.Write(ctx, 0, func(tx *sql.Tx) error {
+			stmt, err := tx.PrepareContext(ctx, "UPDATE thumbnails SET accessed=? WHERE key=? AND accessed<?")
+			if err != nil {
+				return err
+			}
+			defer stmt.Close()
+			for _, item := range batch {
+				if _, err := stmt.ExecContext(ctx, item.at, item.key, item.at); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+	}
+}
+
+// Subscribe returns a channel closed when item's cover finishes generating,
+// plus a cancel function that removes the waiter if the caller stops waiting.
+func (e *Engine) Subscribe(item library.Entry) (<-chan struct{}, func()) {
+	key := e.Key(item)
+	ch := make(chan struct{})
+	e.mu.Lock()
+	if e.waiters == nil {
+		e.waiters = make(map[string][]chan struct{})
+	}
+	e.waiters[key] = append(e.waiters[key], ch)
+	e.mu.Unlock()
+	unsubscribe := sync.OnceFunc(func() {
+		e.mu.Lock()
+		list := e.waiters[key]
+		for i, w := range list {
+			if w == ch {
+				list[i] = list[len(list)-1]
+				list = list[:len(list)-1]
+				break
+			}
+		}
+		if len(list) == 0 {
+			delete(e.waiters, key)
+		} else {
+			e.waiters[key] = list
+		}
+		e.mu.Unlock()
 	})
+	return ch, unsubscribe
+}
+
+func (e *Engine) notifyReady(key string) {
+	e.mu.Lock()
+	list := e.waiters[key]
+	delete(e.waiters, key)
+	e.mu.Unlock()
+	for _, ch := range list {
+		close(ch)
+	}
 }
 
 // Bytes is the cover cache size recorded in the ledger.
@@ -179,6 +291,9 @@ func (e *Engine) Evict(ctx context.Context, reserve int64) error {
 	cursor := candidate{accessed: math.MinInt64}
 	e.budget.Lock()
 	defer e.budget.Unlock()
+	if err := e.FlushTouches(ctx); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(e.Config.Thumbnail.Path, 0o700); err != nil {
 		return err
 	}
@@ -428,6 +543,7 @@ func (e *Engine) run(ctx context.Context, j jobs.Job, start time.Time) error {
 		return err
 	}
 	e.budget.Unlock()
+	e.notifyReady(key)
 	elapsed := time.Since(start)
 	e.Metrics.Generated.Add(1)
 	e.Metrics.GenerateNS.Add(elapsed.Nanoseconds())
@@ -456,6 +572,13 @@ func thumbnailOutputSize(path string) (int64, error) {
 // has already removed the file and holds budget.
 func (e *Engine) forget(ctx context.Context, key string, size int64) error {
 	return e.Queue.Store.Write(ctx, 0, func(tx *sql.Tx) error {
+		var mediaID string
+		if err := tx.QueryRowContext(ctx, "SELECT media_id FROM thumbnails WHERE key=?", key).Scan(&mediaID); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil
+			}
+			return err
+		}
 		r, err := tx.ExecContext(ctx, "DELETE FROM thumbnails WHERE key=?", key)
 		if err != nil {
 			return err
@@ -465,7 +588,10 @@ func (e *Engine) forget(ctx context.Context, key string, size int64) error {
 			return err
 		}
 		if n > 0 {
-			_, err = tx.ExecContext(ctx, "UPDATE counters SET value=max(0,value-?) WHERE name='thumbnail_bytes'", size)
+			if _, err = tx.ExecContext(ctx, "UPDATE counters SET value=max(0,value-?) WHERE name='thumbnail_bytes'", size); err != nil {
+				return err
+			}
+			_, err = tx.ExecContext(ctx, "UPDATE directories SET versions_dirty=1 WHERE id=(SELECT directory_id FROM media WHERE id=?)", mediaID)
 		}
 		return err
 	})

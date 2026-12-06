@@ -277,13 +277,13 @@ func (s *Scanner) scanDirectory(ctx context.Context, scan directoryScan) error {
 		comparedAt := time.Now()
 		ignored := func(name string) bool { return s.Config.IsIgnored(filepath.Join(root.Path, d.Relative, name)) }
 		resolve := func(name string) (string, error) { return s.Index.ResolveID(ctx, d.ID, name) }
-		changed, err := st.merge(ctx, d, mergeOptions{ignored: ignored, force: force, resolve: resolve})
+		changed, err := st.merge(ctx, d, mergeOptions{ignored: ignored, hasIgnore: len(s.Config.Ignore) > 0, force: force, resolve: resolve})
 		if err != nil {
 			return err
 		}
 		s.Metrics.CompareNS.Add(time.Since(comparedAt).Nanoseconds())
 		if changed > 0 || d.Generation == 0 {
-			if err = s.publish(ctx, scan, original); err != nil {
+			if err = s.publish(ctx, scan, original, changed); err != nil {
 				return err
 			}
 			s.Metrics.Changed.Add(changed)
@@ -352,18 +352,48 @@ func (s *Scanner) observeTwice(ctx context.Context, st *stage, root *mediafs.Roo
 	return original, consistent, nil
 }
 
-// publish writes the merged entries as a new generation of d and makes it
-// visible, unless the directory changed on disk or another publication won.
-func (s *Scanner) publish(ctx context.Context, scan directoryScan, original fs.FileInfo) error {
+// publish applies a small delta atomically to an existing generation when the
+// change count fits in one bounded transaction, or writes a full new generation
+// otherwise. It rejects publication if the directory changed on disk or another
+// publication won.
+func (s *Scanner) publish(ctx context.Context, scan directoryScan, original fs.FileInfo, changed int64) error {
 	st, root, d, round := scan.stage, scan.root, scan.directory, scan.round
+	validate := func() error { return root.ValidateDirectory(d.Relative, original) }
+	if d.Generation > 0 && changed > 0 && changed <= storage.BatchSize {
+		delta, err := st.deltaEntries(ctx, d)
+		if err != nil {
+			return err
+		}
+		if len(delta) > 0 && len(delta) <= storage.BatchSize {
+			if err = s.fault("publish"); err != nil {
+				return err
+			}
+			start := time.Now()
+			if err = s.Index.ApplyDelta(ctx, library.DeltaPublication{
+				Directory:  d,
+				Entries:    delta,
+				Identity:   mediafs.Fingerprint(original),
+				Round:      round,
+				ObservedAt: s.now(),
+				Validate:   validate,
+			}); err != nil {
+				return err
+			}
+			s.Metrics.PublishNS.Add(time.Since(start).Nanoseconds())
+			return nil
+		}
+	}
 	start := time.Now()
+	if err := st.materializeMerged(ctx); err != nil {
+		return err
+	}
 	gen, err := s.Index.BeginBuild(ctx, d)
 	if err != nil {
 		return err
 	}
 	after := ""
 	for {
-		batch, err := st.merged(ctx, after)
+		batch, err := st.merged(ctx, d, after)
 		if err != nil {
 			return err
 		}
@@ -383,7 +413,6 @@ func (s *Scanner) publish(ctx context.Context, scan directoryScan, original fs.F
 		return err
 	}
 	start = time.Now()
-	validate := func() error { return root.ValidateDirectory(d.Relative, original) }
 	if err = s.Index.Publish(ctx, library.Publication{Directory: d, Generation: gen, Identity: mediafs.Fingerprint(original), Round: round, Validate: validate}); err != nil {
 		return err
 	}

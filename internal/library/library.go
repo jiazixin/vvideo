@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"errors"
 	"path/filepath"
-	"slices"
 	"time"
 	"uuid"
 
@@ -186,23 +185,45 @@ func visible(ctx context.Context, tx *sql.Tx, id int64) error {
 // Path returns the directories from the library root down to id, after
 // checking that the whole chain is visible.
 func (i *Index) Path(ctx context.Context, id int64) ([]Directory, error) {
-	if err := i.Visible(ctx, id); err != nil {
+	tx, err := i.Store.BeginRead(ctx)
+	if err != nil {
 		return nil, err
 	}
+	defer tx.Rollback()
+	rows, err := tx.QueryContext(ctx, `WITH RECURSIVE chain(id,parent_id,library_id,state,depth) AS (
+		SELECT id,parent_id,library_id,state,0 FROM directories WHERE id=?
+		UNION ALL
+		SELECT d.id,d.parent_id,d.library_id,d.state,c.depth+1
+		FROM chain c JOIN directories d ON d.id=c.parent_id WHERE c.state='visible' AND c.depth<?
+	)
+	SELECT `+directoryColumns+`,l.active
+	FROM chain c
+	JOIN directories d ON d.id=c.id
+	JOIN libraries l ON l.id=d.library_id
+	ORDER BY c.depth DESC`, id, maxDepth)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
 	path := []Directory{}
-	for id != 0 {
-		if len(path) >= maxDepth {
-			return nil, ErrUnavailable
-		}
-		d, err := i.Directory(ctx, id)
-		if err != nil {
+	for rows.Next() {
+		var d Directory
+		var active bool
+		if err := rows.Scan(&d.ID, &d.LibraryID, &d.ParentID, &d.Relative, &d.Name, &d.Identity, &d.Generation, &d.Revision, &d.State, &active); err != nil {
 			return nil, err
 		}
+		if !active || d.State != "visible" {
+			return nil, ErrUnavailable
+		}
 		path = append(path, d)
-		id = d.ParentID
 	}
-	slices.Reverse(path)
-	return path, nil
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(path) == 0 || path[0].ParentID != 0 {
+		return nil, ErrUnavailable
+	}
+	return path, tx.Commit()
 }
 
 // ChildObservation describes one subdirectory found during a scan round.
@@ -226,6 +247,17 @@ type Publication struct {
 	Generation int64
 	Identity   string
 	Round      int64
+	Validate   func() error
+}
+
+// DeltaPublication applies at most storage.BatchSize changed entries atomically
+// to an already-published directory generation without copying unchanged rows.
+type DeltaPublication struct {
+	Directory  Directory
+	Entries    []Entry
+	Identity   string
+	Round      int64
+	ObservedAt time.Time
 	Validate   func() error
 }
 
@@ -255,10 +287,23 @@ func ScanEntry(row interface{ Scan(...any) error }) (Entry, error) {
 	return e, err
 }
 
-// Baseline pages the published entries of d by media ID, after the given ID.
+// Baseline pages the published entries of d by media ID, after the given ID,
+// selecting only the fields needed for scan comparison and rebuilds.
 func (i *Index) Baseline(ctx context.Context, d Directory, after string) ([]Entry, error) {
-	rows, err := i.Store.Query(ctx, `SELECT `+entryColumns+` FROM entries e JOIN directories d ON d.id=e.directory_id JOIN versions v ON v.media_id=e.media_id AND v.version=e.version WHERE e.directory_id=? AND e.generation=? AND e.media_id>? ORDER BY e.media_id LIMIT ?`, d.ID, d.Generation, after, storage.BatchSize)
-	return storage.Collect(rows, err, scanEntryRow)
+	rows, err := i.Store.Query(ctx, `SELECT e.media_id,e.version,e.name,e.kind,v.size,e.mtime,v.fingerprint,e.effective_time,e.state,e.present,e.missing_streak,e.missing_epoch,e.observed_round
+		FROM entries e
+		JOIN versions v ON v.media_id=e.media_id AND v.version=e.version
+		WHERE e.directory_id=? AND e.generation=? AND e.media_id>?
+		ORDER BY e.media_id LIMIT ?`, d.ID, d.Generation, after, storage.BatchSize)
+	return storage.Collect(rows, err, func(rows *sql.Rows) (Entry, error) {
+		var e Entry
+		e.DirectoryID = d.ID
+		e.LibraryID = d.LibraryID
+		return e, rows.Scan(
+			&e.ID, &e.Version, &e.Name, &e.Kind, &e.Size, &e.Mtime, &e.Fingerprint,
+			&e.EffectiveTime, &e.State, &e.Present, &e.MissingStreak, &e.MissingEpoch, &e.ObservedRound,
+		)
+	})
 }
 
 // scanEntryRow is ScanEntry for storage.Collect.
@@ -344,6 +389,99 @@ func (i *Index) AddBatch(ctx context.Context, batch GenerationBatch) error {
 	})
 }
 
+// ApplyDelta atomically applies up to storage.BatchSize entry changes to d's
+// current generation in a single transaction, avoiding O(N) generation copies on
+// small updates while preserving crash atomicity and cursor revision checks.
+func (i *Index) ApplyDelta(ctx context.Context, pub DeltaPublication) error {
+	d, entries, now := pub.Directory, pub.Entries, pub.ObservedAt
+	if d.Generation <= 0 || len(entries) == 0 || len(entries) > storage.BatchSize {
+		return errors.New("delta publication out of bounds")
+	}
+	if err := pub.Validate(); err != nil {
+		return err
+	}
+	var business int64
+	for _, e := range entries {
+		if e.NewVersion {
+			business++
+		}
+	}
+	return i.Store.Write(ctx, business, func(tx *sql.Tx) error {
+		var base int64
+		if err := tx.QueryRowContext(ctx, "SELECT generation FROM directories WHERE id=?", d.ID).Scan(&base); err != nil {
+			return err
+		}
+		if base != d.Generation {
+			return ErrConflict
+		}
+		var (
+			mediaStmt   *sql.Stmt
+			versionStmt *sql.Stmt
+			jobStmt     *sql.Stmt
+			upsertEntry *sql.Stmt
+			updateEntry *sql.Stmt
+			err         error
+		)
+		if business > 0 {
+			if mediaStmt, err = tx.PrepareContext(ctx, `INSERT INTO media(id,directory_id,name) VALUES(?,?,?) ON CONFLICT(directory_id,name) DO NOTHING`); err != nil {
+				return err
+			}
+			defer mediaStmt.Close()
+			if versionStmt, err = tx.PrepareContext(ctx, `INSERT INTO versions(media_id,version,fingerprint,size,mtime,kind,effective_time) VALUES(?,?,?,?,?,?,?)`); err != nil {
+				return err
+			}
+			defer versionStmt.Close()
+			if jobStmt, err = tx.PrepareContext(ctx, `INSERT INTO jobs(media_id,version,kind,parameters,due,first_observed,fingerprint) VALUES(?,?,'probe','',?,?,?) ON CONFLICT(media_id,version,kind,parameters) DO NOTHING`); err != nil {
+				return err
+			}
+			defer jobStmt.Close()
+			if upsertEntry, err = tx.PrepareContext(ctx, `INSERT INTO entries(directory_id,generation,media_id,version,name,kind,effective_time,mtime,state,present,missing_streak,missing_epoch,observed_round)
+				VALUES(?,?,?,?,?,?,(SELECT effective_time FROM versions WHERE media_id=? AND version=?),?,?,?,?,?,?)
+				ON CONFLICT(directory_id,generation,media_id) DO UPDATE SET
+					version=excluded.version,name=excluded.name,kind=excluded.kind,
+					effective_time=excluded.effective_time,mtime=excluded.mtime,
+					state=excluded.state,present=excluded.present,
+					missing_streak=excluded.missing_streak,missing_epoch=excluded.missing_epoch,
+					observed_round=excluded.observed_round`); err != nil {
+				return err
+			}
+			defer upsertEntry.Close()
+		}
+		if int64(len(entries)) > business {
+			if updateEntry, err = tx.PrepareContext(ctx, `UPDATE entries SET state=?,present=?,missing_streak=?,missing_epoch=?,observed_round=? WHERE directory_id=? AND generation=? AND media_id=?`); err != nil {
+				return err
+			}
+			defer updateEntry.Close()
+		}
+		for _, e := range entries {
+			if e.NewVersion {
+				if _, err = mediaStmt.ExecContext(ctx, e.ID, d.ID, e.Name); err != nil {
+					return err
+				}
+				if _, err = versionStmt.ExecContext(ctx, e.ID, e.Version, e.Fingerprint, e.Size, e.Mtime, e.Kind, e.EffectiveTime); err != nil {
+					return err
+				}
+				if _, err = jobStmt.ExecContext(ctx, e.ID, e.Version, now.Add(StabilityDelay).UnixMilli(), now.UnixMilli(), e.Fingerprint); err != nil {
+					return err
+				}
+				if _, err = upsertEntry.ExecContext(ctx, d.ID, d.Generation, e.ID, e.Version, e.Name, e.Kind, e.ID, e.Version, e.Mtime, e.State, e.Present, e.MissingStreak, e.MissingEpoch, e.ObservedRound); err != nil {
+					return err
+				}
+			} else {
+				if _, err = updateEntry.ExecContext(ctx, e.State, e.Present, e.MissingStreak, e.MissingEpoch, e.ObservedRound, d.ID, d.Generation, e.ID); err != nil {
+					return err
+				}
+			}
+		}
+		dirty := 0
+		if business > 0 {
+			dirty = 1
+		}
+		_, err = tx.ExecContext(ctx, "UPDATE directories SET revision=revision+1,identity=?,observed_round=?,state='visible',missing_streak=0,versions_dirty=max(versions_dirty,?) WHERE id=?", pub.Identity, pub.Round, dirty, d.ID)
+		return err
+	})
+}
+
 // Publish makes generation gen the visible listing of d. validate re-checks
 // the directory on disk before the writer is taken; ErrConflict means another
 // publication replaced d's generation first.
@@ -361,10 +499,14 @@ func (i *Index) Publish(ctx context.Context, publication Publication) error {
 		if base != d.Generation {
 			return ErrConflict
 		}
+		dirty := 0
+		if base > 0 {
+			dirty = 1
+		}
 		// Each build batch reads the version's current sort key in its writer
 		// transaction. Probe completion also updates unpublished memberships.
 		// Publication therefore needs no directory-size UPDATE / comparison.
-		if _, err := tx.ExecContext(ctx, "UPDATE directories SET generation=?,revision=revision+1,identity=?,observed_round=?,state='visible',missing_streak=0 WHERE id=?", gen, identity, round, d.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE directories SET generation=?,revision=revision+1,identity=?,observed_round=?,state='visible',missing_streak=0,versions_dirty=max(versions_dirty,?) WHERE id=?", gen, identity, round, dirty, d.ID); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, "DELETE FROM builds WHERE directory_id=? AND generation=?", d.ID, gen)
@@ -408,7 +550,10 @@ func (i *Index) Cleanup(ctx context.Context, id int64) error {
 		}
 	}
 	return i.Store.Write(ctx, 0, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, "DELETE FROM builds WHERE directory_id=?", id)
+		if _, err := tx.ExecContext(ctx, "DELETE FROM builds WHERE directory_id=?", id); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, "UPDATE directories SET versions_dirty=1 WHERE id=?", id)
 		return err
 	})
 }

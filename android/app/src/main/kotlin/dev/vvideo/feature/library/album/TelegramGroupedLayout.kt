@@ -56,8 +56,6 @@ internal object TelegramGroupedLayout {
     const val MAX_SIZE_WIDTH = 800
     const val MAX_SIZE_HEIGHT = 814.0f
 
-    private class Attempt(val lineCounts: IntArray, val heights: FloatArray)
-
     /**
      * Positions for items with the given width/height [ratios] (at most ten).
      * [density] and [minDisplaySide] (in px) stand in for Telegram's AndroidUtilities:
@@ -433,83 +431,137 @@ internal object TelegramGroupedLayout {
                 return maxSizeWidth / sum
             }
 
-            val attempts = ArrayList<Attempt>()
+            var hasOptimal = false
+            var optimalDiff = 0.0f
+            var bestLineCount = 0
+            var bestC0 = 0
+            var bestC1 = 0
+            var bestC2 = 0
+            var bestC3 = 0
+            var bestH0 = 0f
+            var bestH1 = 0f
+            var bestH2 = 0f
+            var bestH3 = 0f
+            val maxHeight = (maxSizeWidth / 3 * 4).toFloat()
+
+            fun consider(
+                lines: Int,
+                c0: Int,
+                c1: Int,
+                c2: Int,
+                c3: Int,
+                h0: Float,
+                h1: Float,
+                h2: Float,
+                h3: Float,
+            ) {
+                var height = h0 + h1
+                var minLineHeight = min(h0, h1)
+                if (lines > 2) {
+                    height += h2
+                    if (h2 < minLineHeight) minLineHeight = h2
+                }
+                if (lines > 3) {
+                    height += h3
+                    if (h3 < minLineHeight) minLineHeight = h3
+                }
+                var diff = abs(height - maxHeight)
+                if (c0 > c1 || (lines > 2 && c1 > c2) || (lines > 3 && c2 > c3)) {
+                    diff *= 1.2f
+                }
+                if (minLineHeight < minWidth) diff *= 1.5f
+                if (!hasOptimal || diff < optimalDiff) {
+                    hasOptimal = true
+                    optimalDiff = diff
+                    bestLineCount = lines
+                    bestC0 = c0
+                    bestC1 = c1
+                    bestC2 = c2
+                    bestC3 = c3
+                    bestH0 = h0
+                    bestH1 = h1
+                    bestH2 = h2
+                    bestH3 = h3
+                }
+            }
+
             for (firstLine in 1 until count) {
                 val secondLine = count - firstLine
                 if (firstLine > 3 || secondLine > 3) continue
-                attempts += Attempt(
-                    intArrayOf(firstLine, secondLine),
-                    floatArrayOf(multiHeight(0, firstLine), multiHeight(firstLine, count)),
+                consider(
+                    2,
+                    firstLine,
+                    secondLine,
+                    0,
+                    0,
+                    multiHeight(0, firstLine),
+                    multiHeight(firstLine, count),
+                    0f,
+                    0f,
                 )
             }
+            val secondLineLimit = if (averageAspectRatio < 0.85f) 4 else 3
             for (firstLine in 1 until count - 1) {
+                if (firstLine > 3) continue
+                val h0 = multiHeight(0, firstLine)
                 for (secondLine in 1 until count - firstLine) {
                     val thirdLine = count - firstLine - secondLine
-                    val secondLineLimit = if (averageAspectRatio < 0.85f) 4 else 3
-                    if (firstLine > 3 || secondLine > secondLineLimit || thirdLine > 3) continue
-                    attempts += Attempt(
-                        intArrayOf(firstLine, secondLine, thirdLine),
-                        floatArrayOf(
-                            multiHeight(0, firstLine),
-                            multiHeight(firstLine, firstLine + secondLine),
-                            multiHeight(firstLine + secondLine, count),
-                        ),
+                    if (secondLine > secondLineLimit || thirdLine > 3) continue
+                    consider(
+                        3,
+                        firstLine,
+                        secondLine,
+                        thirdLine,
+                        0,
+                        h0,
+                        multiHeight(firstLine, firstLine + secondLine),
+                        multiHeight(firstLine + secondLine, count),
+                        0f,
                     )
                 }
             }
             for (firstLine in 1 until count - 2) {
+                if (firstLine > 3) continue
+                val h0 = multiHeight(0, firstLine)
                 for (secondLine in 1 until count - firstLine) {
+                    if (secondLine > 3) continue
+                    val h1 = multiHeight(firstLine, firstLine + secondLine)
                     for (thirdLine in 1 until count - firstLine - secondLine) {
                         val fourthLine = count - firstLine - secondLine - thirdLine
-                        if (firstLine > 3 || secondLine > 3 || thirdLine > 3 || fourthLine > 3) continue
-                        attempts += Attempt(
-                            intArrayOf(firstLine, secondLine, thirdLine, fourthLine),
-                            floatArrayOf(
-                                multiHeight(0, firstLine),
-                                multiHeight(firstLine, firstLine + secondLine),
-                                multiHeight(
-                                    firstLine + secondLine,
-                                    firstLine + secondLine + thirdLine,
-                                ),
-                                multiHeight(firstLine + secondLine + thirdLine, count),
+                        if (thirdLine > 3 || fourthLine > 3) continue
+                        consider(
+                            4,
+                            firstLine,
+                            secondLine,
+                            thirdLine,
+                            fourthLine,
+                            h0,
+                            h1,
+                            multiHeight(
+                                firstLine + secondLine,
+                                firstLine + secondLine + thirdLine,
                             ),
+                            multiHeight(firstLine + secondLine + thirdLine, count),
                         )
                     }
                 }
             }
-
-            var optimal: Attempt? = null
-            var optimalDiff = 0.0f
-            val maxHeight = (maxSizeWidth / 3 * 4).toFloat()
-            for (attempt in attempts) {
-                var height = 0f
-                var minLineHeight = Float.MAX_VALUE
-                for (lineHeight in attempt.heights) {
-                    height += lineHeight
-                    if (lineHeight < minLineHeight) minLineHeight = lineHeight
-                }
-                var diff = abs(height - maxHeight)
-                val lines = attempt.lineCounts
-                if (lines.size > 1) {
-                    if (lines[0] > lines[1] ||
-                        (lines.size > 2 && lines[1] > lines[2]) ||
-                        (lines.size > 3 && lines[2] > lines[3])
-                    ) {
-                        diff *= 1.2f
-                    }
-                }
-                if (minLineHeight < minWidth) diff *= 1.5f
-                if (optimal == null || diff < optimalDiff) {
-                    optimal = attempt
-                    optimalDiff = diff
-                }
-            }
-            if (optimal == null) return emptyList()
+            if (!hasOptimal) return emptyList()
 
             var index = 0
-            for (i in optimal.lineCounts.indices) {
-                val c = optimal.lineCounts[i]
-                val lineHeight = optimal.heights[i]
+            for (i in 0 until bestLineCount) {
+                val c = when (i) {
+                    0 -> bestC0
+                    1 -> bestC1
+                    2 -> bestC2
+                    else -> bestC3
+                }
+                val lineHeight = when (i) {
+                    0 -> bestH0
+                    1 -> bestH1
+                    2 -> bestH2
+                    else -> bestH3
+                }
                 var spanLeft = maxSizeWidth
                 for (k in 0 until c) {
                     val ratio = croppedRatios[index]
@@ -518,7 +570,7 @@ internal object TelegramGroupedLayout {
                     val pos = posArray[index]
                     var flags = 0
                     if (i == 0) flags = flags or POSITION_FLAG_TOP
-                    if (i == optimal.lineCounts.size - 1) flags = flags or POSITION_FLAG_BOTTOM
+                    if (i == bestLineCount - 1) flags = flags or POSITION_FLAG_BOTTOM
                     if (k == 0) flags = flags or POSITION_FLAG_LEFT
                     if (k == c - 1) flags = flags or POSITION_FLAG_RIGHT
                     pos.set(k, k, i, i, width, max(minH, lineHeight / maxSizeHeight), flags)

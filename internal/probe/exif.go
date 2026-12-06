@@ -12,6 +12,10 @@ func Exif(reader io.Reader) (raw, offset string, rotation int) {
 	// Optional metadata can be recovered from complete tags in the prefix even
 	// when a later read fails; truncated tags retain unknown-time semantics.
 	b, _ := io.ReadAll(io.LimitReader(reader, 256<<10))
+	return exifFromBytes(b)
+}
+
+func exifFromBytes(b []byte) (raw, offset string, rotation int) {
 	if len(b) < 4 || b[0] != 0xff || b[1] != 0xd8 {
 		return
 	}

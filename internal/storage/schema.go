@@ -3,7 +3,7 @@ package storage
 // schemaVersion is the PRAGMA user_version written after schemaSQL. Until the
 // first release the schema changes without migrations: a database with any
 // other version is refused and its storage directory must be rebuilt.
-const schemaVersion = 3
+const schemaVersion = 4
 
 // schemaSQL creates the schema of an uninitialized database. It runs in the
 // same transaction that records schemaVersion.
@@ -19,7 +19,7 @@ CREATE TABLE directories (
  name TEXT NOT NULL, identity TEXT NOT NULL DEFAULT '',
  generation INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 0,
  state TEXT NOT NULL DEFAULT 'visible', missing_streak INTEGER NOT NULL DEFAULT 0, missing_epoch INTEGER NOT NULL DEFAULT 0, group_revision INTEGER NOT NULL DEFAULT -1, group_token TEXT NOT NULL DEFAULT '',
- observed_round INTEGER NOT NULL DEFAULT 0, UNIQUE(library_id,relative)
+ observed_round INTEGER NOT NULL DEFAULT 0, versions_dirty INTEGER NOT NULL DEFAULT 0, UNIQUE(library_id,relative)
 );
 CREATE INDEX directory_children ON directories(parent_id,state,name,id);
 CREATE INDEX directory_library ON directories(library_id,id);
@@ -29,6 +29,17 @@ CREATE TABLE media (
  name TEXT NOT NULL, UNIQUE(directory_id,name)
 );
 CREATE INDEX media_directory ON media(directory_id,id);
+CREATE VIRTUAL TABLE media_fts USING fts5(name, content='media', content_rowid='rowid', tokenize='trigram');
+CREATE TRIGGER media_fts_ai AFTER INSERT ON media BEGIN
+ INSERT INTO media_fts(rowid, name) VALUES (new.rowid, new.name);
+END;
+CREATE TRIGGER media_fts_ad AFTER DELETE ON media BEGIN
+ INSERT INTO media_fts(media_fts, rowid, name) VALUES('delete', old.rowid, old.name);
+END;
+CREATE TRIGGER media_fts_au AFTER UPDATE OF name ON media BEGIN
+ INSERT INTO media_fts(media_fts, rowid, name) VALUES('delete', old.rowid, old.name);
+ INSERT INTO media_fts(rowid, name) VALUES (new.rowid, new.name);
+END;
 CREATE TABLE versions (
  media_id TEXT NOT NULL REFERENCES media(id), version TEXT NOT NULL,
  fingerprint TEXT NOT NULL, size INTEGER NOT NULL, mtime INTEGER NOT NULL,

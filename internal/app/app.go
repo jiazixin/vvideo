@@ -25,6 +25,7 @@ import (
 	"vvideo/internal/probe"
 	"vvideo/internal/scanner"
 	"vvideo/internal/storage"
+	"vvideo/internal/streaming"
 	"vvideo/internal/thumbnail"
 )
 
@@ -39,6 +40,10 @@ const (
 	// thumbnailProgressInterval is how often cover progress is logged while
 	// covers are being generated; an idle queue logs nothing.
 	thumbnailProgressInterval = 5 * time.Minute
+	// touchFlushInterval periodically persists coalesced thumbnail LRU timestamps.
+	touchFlushInterval = 10 * time.Second
+	// maxHintCacheEntries bounds the in-memory container index hints cache.
+	maxHintCacheEntries = 4096
 )
 
 // App is the running service: the index, its background workers and the HTTP
@@ -67,6 +72,9 @@ type App struct {
 	cleanup              sync.WaitGroup
 	stopped              chan struct{}
 	closeErr             error // published by closing stopped
+
+	hintsMu    sync.RWMutex
+	hintsCache map[string][]streaming.Range
 }
 
 // New checks external tools, opens the database and recovers interrupted work.
@@ -190,6 +198,7 @@ func (a *App) Start(ctx context.Context) error {
 	}
 	progress := &thumbnail.Progress{Engine: a.Thumbnails, Logger: a.logger}
 	a.wg.Go(func() { progress.Run(ctx, thumbnailProgressInterval) })
+	a.wg.Go(func() { a.touchFlushLoop(ctx) })
 	if a.cron != nil {
 		a.cron.Start()
 	}
@@ -211,6 +220,11 @@ func (a *App) Shutdown(ctx context.Context) error {
 				<-a.cron.Stop().Done()
 			}
 			a.wg.Wait()
+			if a.Thumbnails != nil {
+				flushCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+				_ = a.Thumbnails.FlushTouches(flushCtx)
+				cancel()
+			}
 			a.closeErr = a.Store.Close()
 			close(a.stopped)
 		})
@@ -313,6 +327,22 @@ func (a *App) rebuildGroups(ctx context.Context, id int64) error {
 		return err
 	}
 	return a.Index.RebuildGroups(ctx, id, a.Priority.Wait)
+}
+
+func (a *App) touchFlushLoop(ctx context.Context) {
+	if a.Thumbnails == nil {
+		return
+	}
+	tick := time.NewTicker(touchFlushInterval)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			_ = a.Thumbnails.FlushTouches(ctx)
+		}
+	}
 }
 
 // timed adds each job's duration to total for the status endpoint.

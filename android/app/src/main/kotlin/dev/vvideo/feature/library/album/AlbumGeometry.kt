@@ -31,6 +31,44 @@ internal data class AlbumCell(
 internal data class AlbumGeometry(val cells: List<AlbumCell>, val width: Float, val height: Float)
 
 internal object AlbumGeometryCalculator {
+    private const val MAX_CACHED_GEOMETRIES = 256
+
+    private data class GeometryKey(
+        val ratios: List<Float>,
+        val density: Float,
+        val shortSide: Float,
+        val longSide: Float,
+        val albumWidth: Float,
+        val gap: Float,
+    )
+
+    private val cache = object : LinkedHashMap<GeometryKey, AlbumGeometry>(64, 0.75f, true) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<GeometryKey, AlbumGeometry>?,
+        ): Boolean = size > MAX_CACHED_GEOMETRIES
+    }
+
+    /** Computes [AlbumGeometry] for [ratios], reusing bounded LRU entries on repeat scrolls. */
+    fun cached(
+        ratios: List<Float>,
+        density: Float,
+        shortSide: Float,
+        longSide: Float,
+        albumWidth: Float,
+        gap: Float,
+    ): AlbumGeometry {
+        val key = GeometryKey(ratios, density, shortSide, longSide, albumWidth, gap)
+        synchronized(cache) {
+            cache[key]?.let { return it }
+        }
+        val positions = TelegramGroupedLayout.calculate(ratios, density, shortSide)
+        val result = geometry(positions, shortSide, longSide, albumWidth, gap)
+        synchronized(cache) {
+            cache[key] = result
+        }
+        return result
+    }
+
     /**
      * Places [positions] the way Telegram does on a [screenWidth]×[screenHeight] px
      * screen, scales the album to [albumWidth] px and leaves [gap] px between cells.

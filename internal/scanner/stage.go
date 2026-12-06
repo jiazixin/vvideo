@@ -1,11 +1,9 @@
 package scanner
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
-	"encoding/gob"
 	"errors"
 	"fmt"
 	"io"
@@ -20,12 +18,51 @@ import (
 )
 
 // stageSchema is the disposable per-scan database. baseline holds the
-// directory's published entries, observation both listing passes, merged the
-// entries of the next generation, and walk the subdirectories still to visit.
+// directory's published entries in native columns (avoiding per-row gob
+// serialization), observation both listing passes, delta only the entries
+// that changed, and walk the subdirectories still to visit.
 const stageSchema = `
-CREATE TABLE baseline(name TEXT PRIMARY KEY,id TEXT UNIQUE,payload BLOB NOT NULL);
-CREATE TABLE observation(pass INTEGER,name TEXT,fingerprint TEXT,kind TEXT,size INTEGER,mtime INTEGER,directory INTEGER,PRIMARY KEY(pass,name));
-CREATE TABLE merged(id TEXT PRIMARY KEY,payload BLOB NOT NULL);
+CREATE TABLE baseline(
+	name TEXT PRIMARY KEY,
+	id TEXT UNIQUE,
+	version TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	fingerprint TEXT NOT NULL,
+	size INTEGER NOT NULL,
+	mtime INTEGER NOT NULL,
+	effective_time INTEGER NOT NULL,
+	state TEXT NOT NULL,
+	present INTEGER NOT NULL,
+	missing_streak INTEGER NOT NULL,
+	missing_epoch INTEGER NOT NULL,
+	observed_round INTEGER NOT NULL
+);
+CREATE TABLE observation(
+	pass INTEGER,
+	name TEXT,
+	fingerprint TEXT,
+	kind TEXT,
+	size INTEGER,
+	mtime INTEGER,
+	directory INTEGER,
+	PRIMARY KEY(pass,name)
+);
+CREATE TABLE delta(
+	id TEXT PRIMARY KEY,
+	name TEXT NOT NULL,
+	version TEXT NOT NULL,
+	kind TEXT NOT NULL,
+	fingerprint TEXT NOT NULL,
+	size INTEGER NOT NULL,
+	mtime INTEGER NOT NULL,
+	effective_time INTEGER NOT NULL,
+	state TEXT NOT NULL,
+	present INTEGER NOT NULL,
+	missing_streak INTEGER NOT NULL,
+	missing_epoch INTEGER NOT NULL,
+	observed_round INTEGER NOT NULL,
+	new_version INTEGER NOT NULL
+);
 CREATE TABLE walk(parent INTEGER,name TEXT,relative TEXT,identity TEXT,PRIMARY KEY(parent,name));
 `
 
@@ -87,7 +124,7 @@ func newStage(ctx context.Context, storageDir string) (*stage, error) {
 	if err := file.Close(); err != nil {
 		return nil, errors.Join(err, os.Remove(path))
 	}
-	db, err := sql.Open("sqlite", path+"?_pragma=synchronous(OFF)&_pragma=journal_mode(OFF)")
+	db, err := sql.Open("sqlite", path+"?_pragma=synchronous(OFF)&_pragma=journal_mode(OFF)&_pragma=temp_store(MEMORY)")
 	if err != nil {
 		return nil, errors.Join(err, os.Remove(path))
 	}
@@ -104,7 +141,7 @@ func (s *stage) Close() error { return errors.Join(s.db.Close(), os.Remove(s.pat
 
 // Reset clears everything but the walk table before the next directory.
 func (s *stage) Reset(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, "DELETE FROM baseline;DELETE FROM observation;DELETE FROM merged;")
+	_, err := s.db.ExecContext(ctx, "DELETE FROM baseline;DELETE FROM observation;DELETE FROM delta;")
 	return err
 }
 
@@ -115,17 +152,18 @@ func (s *stage) baseline(ctx context.Context, es []library.Entry) error {
 		return err
 	}
 	defer tx.Rollback()
-	stmt, err := tx.PrepareContext(ctx, "INSERT INTO baseline(name,id,payload) VALUES(?,?,?)")
+	stmt, err := tx.PrepareContext(ctx, `INSERT INTO baseline(
+		name,id,version,kind,fingerprint,size,mtime,effective_time,state,present,missing_streak,missing_epoch,observed_round
+	) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`)
 	if err != nil {
 		return err
 	}
 	defer stmt.Close()
 	for _, e := range es {
-		b, err := encodeEntry(e)
-		if err != nil {
-			return err
-		}
-		if _, err = stmt.ExecContext(ctx, e.Name, e.ID, b); err != nil {
+		if _, err = stmt.ExecContext(ctx,
+			e.Name, e.ID, e.Version, e.Kind, e.Fingerprint, e.Size, e.Mtime,
+			e.EffectiveTime, e.State, e.Present, e.MissingStreak, e.MissingEpoch, e.ObservedRound,
+		); err != nil {
 			return err
 		}
 	}
@@ -154,106 +192,170 @@ func (s *stage) observe(ctx context.Context, pass int, es []Attributes) error {
 
 // equal reports whether both listing passes saw exactly the same entries.
 func (s *stage) equal(ctx context.Context) (bool, error) {
-	var n int
-	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM observation a LEFT JOIN observation b ON b.pass=3-a.pass AND b.name=a.name WHERE b.name IS NULL OR a.fingerprint!=b.fingerprint OR a.kind!=b.kind OR a.size!=b.size OR a.mtime!=b.mtime OR a.directory!=b.directory`).Scan(&n)
-	return n == 0, err
+	var c1, c2 int
+	if err := s.db.QueryRowContext(ctx, `SELECT
+		(SELECT count(*) FROM observation WHERE pass=1),
+		(SELECT count(*) FROM observation WHERE pass=2)`).Scan(&c1, &c2); err != nil {
+		return false, err
+	}
+	if c1 != c2 {
+		return false, nil
+	}
+	var mismatch bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS(
+		SELECT 1 FROM observation a
+		LEFT JOIN observation b ON b.pass=2 AND b.name=a.name
+		WHERE a.pass=1 AND (
+			b.name IS NULL OR a.fingerprint!=b.fingerprint OR a.kind!=b.kind
+			OR a.size!=b.size OR a.mtime!=b.mtime OR a.directory!=b.directory
+		)
+	)`).Scan(&mismatch)
+	return !mismatch, err
 }
 
-// put stages one entry of the next generation.
-func (s *stage) put(ctx context.Context, e library.Entry) error {
-	b, err := encodeEntry(e)
+// putDeltaBatch inserts a batch of changed/new entries into the delta table in
+// a single stage transaction.
+func (s *stage) putDeltaBatch(ctx context.Context, es []library.Entry) error {
+	if len(es) == 0 {
+		return nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, "INSERT INTO merged VALUES(?,?)", e.ID, b)
-	return err
+	defer tx.Rollback()
+	stmt, err := tx.PrepareContext(ctx, `INSERT INTO delta(
+		id,name,version,kind,fingerprint,size,mtime,effective_time,state,present,missing_streak,missing_epoch,observed_round,new_version
+	) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+	for _, e := range es {
+		if _, err = stmt.ExecContext(ctx,
+			e.ID, e.Name, e.Version, e.Kind, e.Fingerprint, e.Size, e.Mtime,
+			e.EffectiveTime, e.State, e.Present, e.MissingStreak, e.MissingEpoch, e.ObservedRound, e.NewVersion,
+		); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
-// merge compares the second listing pass with the baseline and stages the
-// next generation: unchanged entries keep their version, changed and new
-// files get a new one, and baseline entries no longer listed stay as absent
-// (or ignored) so missing confirmation can count them. It returns the number
-// of changes; zero means the directory needs no new generation.
+// mergeOptions configures how observation pass 2 is compared against baseline.
 type mergeOptions struct {
-	ignored func(string) bool
-	force   bool
-	resolve func(string) (string, error)
+	ignored   func(string) bool
+	hasIgnore bool
+	force     bool
+	resolve   func(string) (string, error)
 }
 
+// merge compares the second listing pass with the baseline using indexed SQL
+// joins and stages ONLY the changed or added entries into delta. It returns
+// the number of delta entries; zero means the directory needs no publication.
 func (s *stage) merge(ctx context.Context, d library.Directory, options mergeOptions) (int64, error) {
-	ignored, force, resolve := options.ignored, options.force, options.resolve
-	known, err := s.mergeBaseline(ctx, d, ignored, force)
+	known, err := s.mergeBaseline(ctx, d, options)
 	if err != nil {
 		return 0, err
 	}
-	added, err := s.mergeNew(ctx, d, resolve)
+	added, err := s.mergeNew(ctx, d, options.resolve)
 	if err != nil {
 		return 0, err
 	}
 	return known + added, nil
 }
 
-// mergeBaseline stages every baseline entry as the second pass observed it.
-func (s *stage) mergeBaseline(ctx context.Context, d library.Directory, ignored func(string) bool, force bool) (int64, error) {
+// mergeBaseline finds only baseline entries that differ from observation pass 2
+// and stages them into delta in batches. Unchanged rows are skipped in SQL.
+func (s *stage) mergeBaseline(ctx context.Context, d library.Directory, options mergeOptions) (int64, error) {
 	var changed int64
 	after := ""
+	forceInt := 0
+	if options.force {
+		forceInt = 1
+	}
+	absentFilter := "b.present!=0"
+	if options.hasIgnore {
+		absentFilter = "(b.present!=0 OR b.state!='ignored')"
+	}
+	query := `SELECT b.id,b.version,b.name,b.kind,b.fingerprint,b.size,b.mtime,
+			b.effective_time,b.state,b.present,b.missing_streak,b.missing_epoch,b.observed_round,
+			o.name IS NOT NULL,coalesce(o.fingerprint,''),coalesce(o.kind,''),coalesce(o.size,0),coalesce(o.mtime,0)
+		FROM baseline b
+		LEFT JOIN observation o ON o.pass=2 AND o.directory=0 AND o.name=b.name
+		WHERE b.id>? AND (
+			(o.name IS NULL AND ` + absentFilter + `)
+			OR (o.name IS NOT NULL AND (?!=0 OR b.fingerprint!=o.fingerprint OR b.present=0 OR b.state!='visible'))
+		)
+		ORDER BY b.id LIMIT ?`
+
+	type diffRow struct {
+		entry library.Entry
+		found bool
+		attr  Attributes
+	}
 	for {
-		rows, err := s.db.QueryContext(ctx, "SELECT payload FROM baseline WHERE id>? ORDER BY id LIMIT ?", after, storage.BatchSize)
-		batch, err := storage.Collect(rows, err, scanPayload)
+		rows, err := s.db.QueryContext(ctx, query, after, forceInt, storage.BatchSize)
+		batch, err := storage.Collect(rows, err, func(rows *sql.Rows) (diffRow, error) {
+			var r diffRow
+			r.entry.DirectoryID = d.ID
+			r.entry.LibraryID = d.LibraryID
+			err := rows.Scan(
+				&r.entry.ID, &r.entry.Version, &r.entry.Name, &r.entry.Kind, &r.entry.Fingerprint,
+				&r.entry.Size, &r.entry.Mtime, &r.entry.EffectiveTime, &r.entry.State,
+				&r.entry.Present, &r.entry.MissingStreak, &r.entry.MissingEpoch, &r.entry.ObservedRound,
+				&r.found, &r.attr.Fingerprint, &r.attr.Kind, &r.attr.Size, &r.attr.Mtime,
+			)
+			r.attr.Name = r.entry.Name
+			return r, err
+		})
 		if err != nil || len(batch) == 0 {
 			return changed, err
 		}
-		for _, e := range batch {
-			after = e.ID
-			next, changes, err := s.observed(ctx, d, e, mergeOptions{ignored: ignored, force: force})
-			if err != nil {
-				return 0, err
+		deltas := make([]library.Entry, 0, len(batch))
+		for _, r := range batch {
+			after = r.entry.ID
+			e := r.entry
+			origState, origPresent := e.State, e.Present
+			var rowChanged bool
+			if !r.found {
+				e.Present = false
+				if options.ignored(e.Name) {
+					e.State = "ignored"
+					e.MissingStreak = 0
+				}
+				rowChanged = e.State != origState || e.Present != origPresent
+			} else {
+				e.Present, e.State, e.MissingStreak, e.ObservedRound = true, "visible", 0, 0
+				if e.Fingerprint != r.attr.Fingerprint || options.force {
+					e = changedEntry(d, e.ID, r.attr)
+					rowChanged = true
+				} else if e.State != origState || e.Present != origPresent {
+					rowChanged = true
+				}
 			}
-			if err = s.put(ctx, next); err != nil {
-				return 0, err
+			if rowChanged {
+				deltas = append(deltas, e)
 			}
-			changed += changes
 		}
-	}
-}
-
-// observed is baseline entry e as the second pass found it, and how many
-// changes that makes: a new version, and a different state or presence.
-func (s *stage) observed(ctx context.Context, d library.Directory, e library.Entry, options mergeOptions) (library.Entry, int64, error) {
-	ignored, force := options.ignored, options.force
-	original := e
-	var changes int64
-	a := Attributes{Name: e.Name}
-	err := s.db.QueryRowContext(ctx, "SELECT fingerprint,kind,size,mtime FROM observation WHERE pass=2 AND name=? AND directory=0", e.Name).Scan(&a.Fingerprint, &a.Kind, &a.Size, &a.Mtime)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		e.Present = false
-		if ignored(e.Name) {
-			e.State = "ignored"
-			e.MissingStreak = 0
+		if err := s.putDeltaBatch(ctx, deltas); err != nil {
+			return 0, err
 		}
-	case err != nil:
-		return e, 0, err
-	default:
-		e.Present, e.State, e.MissingStreak, e.ObservedRound = true, "visible", 0, 0
-		if e.Fingerprint != a.Fingerprint || force {
-			e = changedEntry(d, e.ID, a)
-			changes++
-		}
+		changed += int64(len(deltas))
 	}
-	if e.State != original.State || e.Present != original.Present {
-		changes++
-	}
-	return e, changes, nil
 }
 
 // mergeNew stages a new version for every file of the second pass that is
-// not in the baseline.
+// not in the baseline, in batched stage transactions.
 func (s *stage) mergeNew(ctx context.Context, d library.Directory, resolve func(string) (string, error)) (int64, error) {
 	var added int64
 	after := ""
 	for {
-		rows, err := s.db.QueryContext(ctx, `SELECT o.name,o.fingerprint,o.kind,o.size,o.mtime FROM observation o LEFT JOIN baseline b ON b.name=o.name WHERE o.pass=2 AND o.directory=0 AND b.id IS NULL AND o.name>? ORDER BY o.name LIMIT ?`, after, storage.BatchSize)
+		rows, err := s.db.QueryContext(ctx, `SELECT o.name,o.fingerprint,o.kind,o.size,o.mtime
+			FROM observation o
+			LEFT JOIN baseline b ON b.name=o.name
+			WHERE o.pass=2 AND o.directory=0 AND b.id IS NULL AND o.name>?
+			ORDER BY o.name LIMIT ?`, after, storage.BatchSize)
 		batch, err := storage.Collect(rows, err, func(rows *sql.Rows) (Attributes, error) {
 			var a Attributes
 			return a, rows.Scan(&a.Name, &a.Fingerprint, &a.Kind, &a.Size, &a.Mtime)
@@ -261,39 +363,76 @@ func (s *stage) mergeNew(ctx context.Context, d library.Directory, resolve func(
 		if err != nil || len(batch) == 0 {
 			return added, err
 		}
+		deltas := make([]library.Entry, 0, len(batch))
 		for _, a := range batch {
 			after = a.Name
 			id, err := resolve(a.Name)
 			if err != nil {
 				return 0, err
 			}
-			if err = s.put(ctx, changedEntry(d, id, a)); err != nil {
-				return 0, err
-			}
-			added++
+			deltas = append(deltas, changedEntry(d, id, a))
 		}
+		if err := s.putDeltaBatch(ctx, deltas); err != nil {
+			return 0, err
+		}
+		added += int64(len(deltas))
 	}
-}
-
-// scanPayload decodes one staged entry from a payload column.
-func scanPayload(rows *sql.Rows) (library.Entry, error) {
-	var b []byte
-	var e library.Entry
-	if err := rows.Scan(&b); err != nil {
-		return e, err
-	}
-	return e, decodeEntry(b, &e)
 }
 
 // changedEntry is a new version of a file in d, with attributes a.
 func changedEntry(d library.Directory, id string, a Attributes) library.Entry {
-	return library.Entry{ID: id, Version: uuid.New().String(), DirectoryID: d.ID, LibraryID: d.LibraryID, Name: a.Name, Kind: a.Kind, Fingerprint: a.Fingerprint, Size: a.Size, Mtime: a.Mtime, EffectiveTime: a.Mtime, State: "visible", Present: true, NewVersion: true}
+	return library.Entry{
+		ID: id, Version: uuid.New().String(), DirectoryID: d.ID, LibraryID: d.LibraryID,
+		Name: a.Name, Kind: a.Kind, Fingerprint: a.Fingerprint, Size: a.Size,
+		Mtime: a.Mtime, EffectiveTime: a.Mtime, State: "visible", Present: true, NewVersion: true,
+	}
 }
 
-// merged pages the staged next generation by media ID.
-func (s *stage) merged(ctx context.Context, after string) ([]library.Entry, error) {
-	rows, err := s.db.QueryContext(ctx, "SELECT payload FROM merged WHERE id>? ORDER BY id LIMIT ?", after, storage.BatchSize)
-	return storage.Collect(rows, err, scanPayload)
+// deltaEntries reads up to storage.BatchSize staged delta entries ordered by ID.
+func (s *stage) deltaEntries(ctx context.Context, d library.Directory) ([]library.Entry, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id,name,version,kind,fingerprint,size,mtime,
+		effective_time,state,present,missing_streak,missing_epoch,observed_round,new_version
+		FROM delta ORDER BY id LIMIT ?`, storage.BatchSize+1)
+	return storage.Collect(rows, err, func(rows *sql.Rows) (library.Entry, error) {
+		var e library.Entry
+		e.DirectoryID = d.ID
+		e.LibraryID = d.LibraryID
+		return e, rows.Scan(
+			&e.ID, &e.Name, &e.Version, &e.Kind, &e.Fingerprint, &e.Size, &e.Mtime,
+			&e.EffectiveTime, &e.State, &e.Present, &e.MissingStreak, &e.MissingEpoch,
+			&e.ObservedRound, &e.NewVersion,
+		)
+	})
+}
+
+// materializeMerged applies delta onto baseline in the scratch database so a
+// full generation build can page all entries without extra copies.
+func (s *stage) materializeMerged(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, `INSERT OR REPLACE INTO baseline(
+		name,id,version,kind,fingerprint,size,mtime,effective_time,state,present,missing_streak,missing_epoch,observed_round
+	) SELECT name,id,version,kind,fingerprint,size,mtime,effective_time,state,present,missing_streak,missing_epoch,observed_round FROM delta`)
+	return err
+}
+
+// merged pages the materialized next generation by media ID, marking rows whose
+// version was created by this scan.
+func (s *stage) merged(ctx context.Context, d library.Directory, after string) ([]library.Entry, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT b.id,b.name,b.version,b.kind,b.fingerprint,b.size,b.mtime,
+		b.effective_time,b.state,b.present,b.missing_streak,b.missing_epoch,b.observed_round,
+		coalesce(dl.new_version,0)
+		FROM baseline b
+		LEFT JOIN delta dl ON dl.id=b.id
+		WHERE b.id>? ORDER BY b.id LIMIT ?`, after, storage.BatchSize)
+	return storage.Collect(rows, err, func(rows *sql.Rows) (library.Entry, error) {
+		var e library.Entry
+		e.DirectoryID = d.ID
+		e.LibraryID = d.LibraryID
+		return e, rows.Scan(
+			&e.ID, &e.Name, &e.Version, &e.Kind, &e.Fingerprint, &e.Size, &e.Mtime,
+			&e.EffectiveTime, &e.State, &e.Present, &e.MissingStreak, &e.MissingEpoch,
+			&e.ObservedRound, &e.NewVersion,
+		)
+	})
 }
 
 // queueSubdirectories adds the subdirectories of d seen in the second pass
@@ -316,15 +455,4 @@ func (s *stage) nextSubdirectory(ctx context.Context, parent int64, after string
 // failure only leaves rows behind until the stage is deleted.
 func (s *stage) forgetSubdirectories(ctx context.Context, parent int64) {
 	s.db.ExecContext(ctx, "DELETE FROM walk WHERE parent=?", parent)
-}
-
-// encodeEntry and decodeEntry serialize staged entries.
-func encodeEntry(e library.Entry) ([]byte, error) {
-	var b bytes.Buffer
-	err := gob.NewEncoder(&b).Encode(e)
-	return b.Bytes(), err
-}
-
-func decodeEntry(b []byte, e *library.Entry) error {
-	return gob.NewDecoder(bytes.NewReader(b)).Decode(e)
 }

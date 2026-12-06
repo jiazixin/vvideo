@@ -38,6 +38,7 @@ private const val MAX_INDEX_BYTES = 64L * 1024
 
 /** At most this many hinted ranges of one video are preloaded. */
 private const val MAX_HINT_RANGES = 4
+private const val MAX_CACHED_HINTS = 128
 private const val CACHE_WRITE_BUFFER_BYTES = 64 * 1024
 private const val HTTP_OK = 200
 
@@ -52,6 +53,15 @@ internal class NeighborPreloader(private val cache: VideoCache, client: OkHttpCl
         .callTimeout(PRELOAD_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .build()
     private val upstream = OkHttpDataSource.Factory(this.client)
+    private val cacheFactory = CacheDataSource.Factory()
+        .setCache(cache.cache)
+        .setUpstreamDataSourceFactory(upstream)
+        .setFlags(CacheDataSource.FLAG_BLOCK_ON_CACHE)
+    private val writeBuffer = ByteArray(CACHE_WRITE_BUFFER_BYTES)
+    private val hintsCache = object : LinkedHashMap<String, List<ByteRange>>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<ByteRange>>?): Boolean =
+            size > MAX_CACHED_HINTS
+    }
     private val scope = CoroutineScope(SupervisorJob() + io)
     private val requests = Channel<Pair<Long, PlaybackItem?>>(Channel.CONFLATED)
     private val generation = AtomicLong()
@@ -123,6 +133,7 @@ internal class NeighborPreloader(private val cache: VideoCache, client: OkHttpCl
 
     /** The byte ranges the server suggests preloading for [item], such as a trailing moov box. */
     private fun hints(item: PlaybackItem, serial: Long): List<ByteRange> {
+        hintsCache[item.cacheKey]?.let { return it }
         val request = client.newCall(Request.Builder().url(item.indexUrl).build())
         synchronized(gate) {
             check(serial == generation.get())
@@ -146,7 +157,7 @@ internal class NeighborPreloader(private val cache: VideoCache, client: OkHttpCl
             List(minOf(ranges.length(), MAX_HINT_RANGES)) {
                 val range = ranges.getJSONObject(it)
                 ByteRange(range.getLong("offset_bytes"), range.getLong("length_bytes"))
-            }
+            }.also { hintsCache[item.cacheKey] = it }
         } finally {
             request.cancel()
             call = null
@@ -154,12 +165,10 @@ internal class NeighborPreloader(private val cache: VideoCache, client: OkHttpCl
     }
 
     private fun fill(item: PlaybackItem, range: ByteRange, serial: Long) {
-        val factory = CacheDataSource.Factory().setCache(cache.cache).setUpstreamDataSourceFactory(upstream)
-            .setFlags(CacheDataSource.FLAG_BLOCK_ON_CACHE)
-        val dataSource = factory.createDataSource()
+        val dataSource = cacheFactory.createDataSource()
         val spec = DataSpec.Builder().setUri(Uri.parse(item.url)).setKey(item.cacheKey)
             .setPosition(range.offset).setLength(range.length).build()
-        val task = CacheWriter(dataSource, spec, ByteArray(CACHE_WRITE_BUFFER_BYTES), null)
+        val task = CacheWriter(dataSource, spec, writeBuffer, null)
         synchronized(gate) {
             check(serial == generation.get())
             writer = task

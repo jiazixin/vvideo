@@ -70,14 +70,26 @@ func (i *Index) Search(ctx context.Context, id int64, query string) (SearchResul
 		return r, err
 	}
 
-	rows, err = tx.QueryContext(ctx, subtree+`
-		SELECT `+entryColumns+`
-		FROM subtree s
-		CROSS JOIN directories d ON d.id=s.id
-		CROSS JOIN entries e INDEXED BY entry_name ON e.directory_id=d.id AND e.generation=d.generation
-		JOIN versions v ON v.media_id=e.media_id AND v.version=e.version
-		WHERE e.state='visible' AND e.name LIKE ? ESCAPE '\'
-		LIMIT ?`, id, pattern, searchMediaLimit+1)
+	if utf8.ValidString(query) && utf8.RuneCountInString(query) >= 3 && !strings.ContainsRune(query, 0) {
+		rows, err = tx.QueryContext(ctx, subtree+`
+			SELECT `+entryColumns+`
+			FROM media_fts f
+			JOIN media m ON m.rowid=f.rowid
+			JOIN directories d ON d.id=m.directory_id
+			JOIN entries e ON e.directory_id=d.id AND e.generation=d.generation AND e.media_id=m.id
+			JOIN versions v ON v.media_id=e.media_id AND v.version=e.version
+			WHERE media_fts MATCH ? AND m.directory_id IN (SELECT id FROM subtree) AND e.state='visible' AND e.name LIKE ? ESCAPE '\'
+			LIMIT ?`, id, fts5Phrase(query), pattern, searchMediaLimit+1)
+	} else {
+		rows, err = tx.QueryContext(ctx, subtree+`
+			SELECT `+entryColumns+`
+			FROM subtree s
+			CROSS JOIN directories d ON d.id=s.id
+			CROSS JOIN entries e INDEXED BY entry_name ON e.directory_id=d.id AND e.generation=d.generation
+			JOIN versions v ON v.media_id=e.media_id AND v.version=e.version
+			WHERE e.state='visible' AND e.name LIKE ? ESCAPE '\'
+			LIMIT ?`, id, pattern, searchMediaLimit+1)
+	}
 	if r.Items, err = storage.Collect(rows, err, scanEntryRow); err != nil {
 		return r, err
 	}
@@ -101,3 +113,8 @@ var likeEscapes = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
 // escapeLike escapes the LIKE wildcards in s for use with ESCAPE '\'.
 func escapeLike(s string) string { return likeEscapes.Replace(s) }
+
+// fts5Phrase quotes s as an FTS5 phrase literal, doubling embedded quotes.
+func fts5Phrase(s string) string {
+	return `"` + strings.ReplaceAll(s, `"`, `""`) + `"`
+}

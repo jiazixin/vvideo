@@ -38,8 +38,20 @@ func coverIDs(ctx context.Context, tx *sql.Tx, id int64) ([]CoverItem, error) {
 }
 
 func attachDirectoryCovers(ctx context.Context, tx *sql.Tx, dirs []Directory) error {
+	if len(dirs) == 0 {
+		return nil
+	}
+	stmt, err := tx.PrepareContext(ctx, "SELECT e.media_id,e.version"+coverFrom)
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
 	for n := range dirs {
-		items, err := coverIDs(ctx, tx, dirs[n].ID)
+		rows, err := stmt.QueryContext(ctx, dirs[n].ID)
+		items, err := storage.Collect(rows, err, func(row *sql.Rows) (CoverItem, error) {
+			var item CoverItem
+			return item, row.Scan(&item.MediaID, &item.Version)
+		})
 		if err != nil {
 			return err
 		}

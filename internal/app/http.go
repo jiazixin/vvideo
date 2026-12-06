@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -320,19 +321,44 @@ func (a *App) indexHints(w http.ResponseWriter, r *http.Request) {
 		hints.Ranges = streaming.TSRanges(item.Size)
 	}
 	if parse != nil {
-		f, validate, err := a.Index.OpenMedia(r.Context(), item)
-		if err != nil {
-			writeError(w, r, err)
-			return
-		}
-		defer f.Close()
-		// Hints are optional: a malformed or oversized index falls back to
-		// ordinary Range playback with no ranges.
-		if ranges, err := parse(r.Context(), f, item.Size); err == nil && validate() == nil {
-			hints.Ranges = ranges
+		cacheKey := item.ID + ":" + item.Version
+		if cached, ok := a.cachedHints(cacheKey); ok {
+			hints.Ranges = cached
+		} else {
+			f, validate, err := a.Index.OpenMedia(r.Context(), item)
+			if err != nil {
+				writeError(w, r, err)
+				return
+			}
+			defer f.Close()
+			// Hints are optional: a malformed or oversized index falls back to
+			// ordinary Range playback with no ranges.
+			if ranges, err := parse(r.Context(), f, item.Size); err == nil && validate() == nil {
+				hints.Ranges = ranges
+				a.storeHints(cacheKey, ranges)
+			}
 		}
 	}
 	writeJSON(w, http.StatusOK, hintsWire(hints))
+}
+
+func (a *App) cachedHints(key string) ([]streaming.Range, bool) {
+	a.hintsMu.RLock()
+	ranges, ok := a.hintsCache[key]
+	a.hintsMu.RUnlock()
+	return ranges, ok
+}
+
+func (a *App) storeHints(key string, ranges []streaming.Range) {
+	a.hintsMu.Lock()
+	if a.hintsCache == nil {
+		a.hintsCache = make(map[string][]streaming.Range)
+	}
+	if len(a.hintsCache) >= maxHintCacheEntries {
+		clear(a.hintsCache)
+	}
+	a.hintsCache[key] = slices.Clone(ranges)
+	a.hintsMu.Unlock()
 }
 
 func (a *App) thumbnail(w http.ResponseWriter, r *http.Request) {
@@ -380,10 +406,15 @@ func (a *App) thumbnail(w http.ResponseWriter, r *http.Request) {
 }
 
 // generateThumbnail queues a foreground cover job and waits up to
-// thumbnailWait for it, returning context.DeadlineExceeded if it is not ready.
+// thumbnailWait for it, waking immediately on completion notification.
 func (a *App) generateThumbnail(ctx context.Context, item library.Entry) (*os.File, func(), error) {
+	ready, unsubscribe := a.Thumbnails.Subscribe(item)
+	defer unsubscribe()
 	if err := a.Queue.EnqueueThumbnail(ctx, item, a.Thumbnails.Parameters, true); err != nil {
 		return nil, nil, err
+	}
+	if f, release, err := a.Thumbnails.Open(item); err == nil {
+		return f, release, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, thumbnailWait)
 	defer cancel()
@@ -393,6 +424,11 @@ func (a *App) generateThumbnail(ctx context.Context, item library.Entry) (*os.Fi
 		select {
 		case <-ctx.Done():
 			return nil, nil, ctx.Err()
+		case <-ready:
+			if f, release, err := a.Thumbnails.Open(item); err == nil {
+				return f, release, nil
+			}
+			ready = nil
 		case <-poll.C:
 			if f, release, err := a.Thumbnails.Open(item); err == nil {
 				return f, release, nil

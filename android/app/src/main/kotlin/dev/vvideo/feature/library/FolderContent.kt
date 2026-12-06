@@ -479,10 +479,11 @@ private fun LoadingOrEmpty(directoryId: Long, state: LibraryUiState, onRetry: ()
  */
 @Composable
 private fun FloatingDate(list: LazyListState, albums: List<Album>, modifier: Modifier = Modifier) {
-    val firstAlbum by remember(list, albums) {
+    val albumByKey = remember(albums) { albums.associateBy(::albumKey) }
+    val firstAlbum by remember(list, albumByKey) {
         derivedStateOf {
             list.layoutInfo.visibleItemsInfo.firstNotNullOfOrNull { visible ->
-                albums.firstOrNull { albumKey(it) == visible.key }
+                albumByKey[visible.key]
             }
         }
     }
@@ -525,14 +526,21 @@ private fun JumpToStartButton(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalVVColors.current
-    val visible by remember(list, albums, hasPrevious) {
+    val albumIndexByKey = remember(albums) {
+        buildMap(albums.size) {
+            albums.forEachIndexed { index, album -> put(albumKey(album), index) }
+        }
+    }
+    val visible by remember(list, albumIndexByKey, hasPrevious) {
         derivedStateOf {
-            hasPrevious ||
-                albums.indexOfFirst {
-                    albumKey(it) == list.layoutInfo.visibleItemsInfo.firstOrNull { item ->
-                        item.key.toString().startsWith(ALBUM_KEY_PREFIX)
-                    }?.key
-                } >= JUMP_BUTTON_FIRST_ALBUM
+            if (hasPrevious) {
+                true
+            } else {
+                val firstIndex = list.layoutInfo.visibleItemsInfo.firstNotNullOfOrNull { item ->
+                    albumIndexByKey[item.key]
+                }
+                firstIndex != null && firstIndex >= JUMP_BUTTON_FIRST_ALBUM
+            }
         }
     }
     AnimatedVisibility(

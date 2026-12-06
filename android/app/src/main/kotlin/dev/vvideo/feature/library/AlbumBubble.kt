@@ -35,7 +35,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import dev.vvideo.R
 import dev.vvideo.feature.library.album.AlbumGeometryCalculator
-import dev.vvideo.feature.library.album.TelegramGroupedLayout
 import dev.vvideo.model.Media
 import dev.vvideo.model.MediaKind
 import dev.vvideo.ui.component.mediaDuration
@@ -96,13 +95,9 @@ internal fun AlbumBubble(
                         albumWidth * 2f
                     }
                     ).coerceAtLeast(1f)
-                val positions = TelegramGroupedLayout.calculate(
+                AlbumGeometryCalculator.cached(
                     album.items.map(Media::displayRatio),
                     density.density,
-                    shortSide,
-                )
-                AlbumGeometryCalculator.geometry(
-                    positions,
                     shortSide,
                     longSide,
                     albumWidth,
