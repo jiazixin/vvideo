@@ -1,0 +1,445 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		269D7757A311C88519CEAB12 /* MediaEngine in Frameworks */ = {isa = PBXBuildFile; productRef = 74901E2424ED26595AC4BE62 /* MediaEngine */; };
+		2A4F6C0C77642D01D4C03281 /* Nuke in Frameworks */ = {isa = PBXBuildFile; productRef = E29CEC1EE32E9DE5220E6389 /* Nuke */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		78CAE3069DAF6F498E0AAA81 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 3B2D82A0733437D1FEF95759;
+			remoteInfo = vvideo;
+		};
+		88D109B6F245F91311E39CAF /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 3B2D82A0733437D1FEF95759;
+			remoteInfo = vvideo;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		0B4C74552FA8F93F44CE9C44 /* vvideoUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = vvideoUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		38AE39DCEA740D2CB5336161 /* vvideo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = vvideo.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		50D0D8DD11A959484CB838E0 /* Shared.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Shared.xcconfig; sourceTree = "<group>"; };
+		5B607C3213EB34CF2B6D8BED /* vvideoUITests.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = vvideoUITests.xcconfig; sourceTree = "<group>"; };
+		94E5D97BD6859DF658C54D6B /* vvideoTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = vvideoTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A3047843721CF9A14792ED59 /* vvideoTests.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = vvideoTests.xcconfig; sourceTree = "<group>"; };
+		BD604D99E75E45D38BC7AC8F /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
+		D41F56CEA1AC933D25C57AEB /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
+		D98A5B608B26BE6EBE05EE2F /* vvideo.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = vvideo.xcconfig; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		F3ACCE247FAFF36DE39E9EE2 /* Exceptions for "vvideo" folder in "vvideo" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 3B2D82A0733437D1FEF95759 /* vvideo */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		705056EBF1E336DB6841D179 /* vvideo */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				F3ACCE247FAFF36DE39E9EE2 /* Exceptions for "vvideo" folder in "vvideo" target */,
+			);
+			path = vvideo;
+			sourceTree = "<group>";
+		};
+		726A498B8B132622B158AE1A /* vvideoUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = vvideoUITests;
+			sourceTree = "<group>";
+		};
+		D937164481C0A2F8AF4017C5 /* vvideoTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = vvideoTests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		348A0F6B52CD1A0A021FA14A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5C161FDC16E7D2776C427B90 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				269D7757A311C88519CEAB12 /* MediaEngine in Frameworks */,
+				2A4F6C0C77642D01D4C03281 /* Nuke in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D4A47BA3CC08219B1D4DB62D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		6ED7EFE0FFDEE78D655E5AD6 /* Configs */ = {
+			isa = PBXGroup;
+			children = (
+				50D0D8DD11A959484CB838E0 /* Shared.xcconfig */,
+				BD604D99E75E45D38BC7AC8F /* Debug.xcconfig */,
+				D41F56CEA1AC933D25C57AEB /* Release.xcconfig */,
+				D98A5B608B26BE6EBE05EE2F /* vvideo.xcconfig */,
+				A3047843721CF9A14792ED59 /* vvideoTests.xcconfig */,
+				5B607C3213EB34CF2B6D8BED /* vvideoUITests.xcconfig */,
+			);
+			path = Configs;
+			sourceTree = "<group>";
+		};
+		DC76E9F0C0006E8F919E0C51 = {
+			isa = PBXGroup;
+			children = (
+				705056EBF1E336DB6841D179 /* vvideo */,
+				D937164481C0A2F8AF4017C5 /* vvideoTests */,
+				726A498B8B132622B158AE1A /* vvideoUITests */,
+				6ED7EFE0FFDEE78D655E5AD6 /* Configs */,
+				FBDC4F23F93125BBEEAE800C /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		FBDC4F23F93125BBEEAE800C /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				38AE39DCEA740D2CB5336161 /* vvideo.app */,
+				94E5D97BD6859DF658C54D6B /* vvideoTests.xctest */,
+				0B4C74552FA8F93F44CE9C44 /* vvideoUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		3B2D82A0733437D1FEF95759 /* vvideo */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AE08F6AE376A785CF48AC31D /* Build configuration list for PBXNativeTarget "vvideo" */;
+			buildPhases = (
+				A24451E84CF4065FFF1DD1CA /* Sources */,
+				5C161FDC16E7D2776C427B90 /* Frameworks */,
+				3B49A45E42284B8A7F51C1C1 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				705056EBF1E336DB6841D179 /* vvideo */,
+			);
+			name = vvideo;
+			packageProductDependencies = (
+				74901E2424ED26595AC4BE62 /* MediaEngine */,
+				E29CEC1EE32E9DE5220E6389 /* Nuke */,
+			);
+			productName = vvideo;
+			productReference = 38AE39DCEA740D2CB5336161 /* vvideo.app */;
+			productType = "com.apple.product-type.application";
+		};
+		A7D5B3C24443EE25C0CFA26C /* vvideoTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 895F523BB9D639E23406B1EA /* Build configuration list for PBXNativeTarget "vvideoTests" */;
+			buildPhases = (
+				423202FDEF44857B462AB472 /* Sources */,
+				348A0F6B52CD1A0A021FA14A /* Frameworks */,
+				305522B00A8A9BF17987B394 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A49A419E41AE4F07740955E8 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				D937164481C0A2F8AF4017C5 /* vvideoTests */,
+			);
+			name = vvideoTests;
+			packageProductDependencies = (
+			);
+			productName = vvideoTests;
+			productReference = 94E5D97BD6859DF658C54D6B /* vvideoTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		E4E1EDDF5B124BF87DC14749 /* vvideoUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 3E8D98CC2D49947D10B1B831 /* Build configuration list for PBXNativeTarget "vvideoUITests" */;
+			buildPhases = (
+				BBE5C3716E01DFC2E6B062BD /* Sources */,
+				D4A47BA3CC08219B1D4DB62D /* Frameworks */,
+				EBFA89F4CC66870CE6E31D60 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C5B53181DD1B53DE36575904 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				726A498B8B132622B158AE1A /* vvideoUITests */,
+			);
+			name = vvideoUITests;
+			packageProductDependencies = (
+			);
+			productName = vvideoUITests;
+			productReference = 0B4C74552FA8F93F44CE9C44 /* vvideoUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		98F54143AB4E86B28C3AFEE0 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 2630;
+				TargetAttributes = {
+					3B2D82A0733437D1FEF95759 = {
+						CreatedOnToolsVersion = 26.3;
+					};
+					A7D5B3C24443EE25C0CFA26C = {
+						CreatedOnToolsVersion = 26.3;
+						TestTargetID = 3B2D82A0733437D1FEF95759;
+					};
+					E4E1EDDF5B124BF87DC14749 = {
+						CreatedOnToolsVersion = 26.3;
+						TestTargetID = 3B2D82A0733437D1FEF95759;
+					};
+				};
+			};
+			buildConfigurationList = A411248851BA55258DE27FCE /* Build configuration list for PBXProject "vvideo" */;
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				"zh-Hans",
+				Base,
+			);
+			mainGroup = DC76E9F0C0006E8F919E0C51;
+			packageReferences = (
+				939BB46A04C3640C8C427E92 /* XCLocalSwiftPackageReference "Packages/MediaEngine" */,
+				41FFE5457D1A557C3317F2E5 /* XCRemoteSwiftPackageReference "Nuke" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = FBDC4F23F93125BBEEAE800C /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				3B2D82A0733437D1FEF95759 /* vvideo */,
+				A7D5B3C24443EE25C0CFA26C /* vvideoTests */,
+				E4E1EDDF5B124BF87DC14749 /* vvideoUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		305522B00A8A9BF17987B394 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		3B49A45E42284B8A7F51C1C1 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		EBFA89F4CC66870CE6E31D60 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		423202FDEF44857B462AB472 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A24451E84CF4065FFF1DD1CA /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BBE5C3716E01DFC2E6B062BD /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A49A419E41AE4F07740955E8 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 3B2D82A0733437D1FEF95759 /* vvideo */;
+			targetProxy = 78CAE3069DAF6F498E0AAA81 /* PBXContainerItemProxy */;
+		};
+		C5B53181DD1B53DE36575904 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 3B2D82A0733437D1FEF95759 /* vvideo */;
+			targetProxy = 88D109B6F245F91311E39CAF /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		2530D118A36FAEE60C0A907F /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 5B607C3213EB34CF2B6D8BED /* vvideoUITests.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		32008DF3A4BA90DFE52EC2CB /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = D98A5B608B26BE6EBE05EE2F /* vvideo.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		40BCF247B85259E9BB60C726 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = D98A5B608B26BE6EBE05EE2F /* vvideo.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		63500D4376C36515451A57B1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 5B607C3213EB34CF2B6D8BED /* vvideoUITests.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		89E1FD6268CC0F221A2BE178 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = BD604D99E75E45D38BC7AC8F /* Debug.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		9AFFF6F6500EC199C32CE116 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A3047843721CF9A14792ED59 /* vvideoTests.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		E6DE6C99132752C914FEF632 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = D41F56CEA1AC933D25C57AEB /* Release.xcconfig */;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		F2F7CE11ED86141EB2B987F5 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A3047843721CF9A14792ED59 /* vvideoTests.xcconfig */;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		3E8D98CC2D49947D10B1B831 /* Build configuration list for PBXNativeTarget "vvideoUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				63500D4376C36515451A57B1 /* Debug */,
+				2530D118A36FAEE60C0A907F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		895F523BB9D639E23406B1EA /* Build configuration list for PBXNativeTarget "vvideoTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F2F7CE11ED86141EB2B987F5 /* Debug */,
+				9AFFF6F6500EC199C32CE116 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A411248851BA55258DE27FCE /* Build configuration list for PBXProject "vvideo" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				89E1FD6268CC0F221A2BE178 /* Debug */,
+				E6DE6C99132752C914FEF632 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AE08F6AE376A785CF48AC31D /* Build configuration list for PBXNativeTarget "vvideo" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				40BCF247B85259E9BB60C726 /* Debug */,
+				32008DF3A4BA90DFE52EC2CB /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		939BB46A04C3640C8C427E92 /* XCLocalSwiftPackageReference "Packages/MediaEngine" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/MediaEngine;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		41FFE5457D1A557C3317F2E5 /* XCRemoteSwiftPackageReference "Nuke" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/kean/Nuke";
+			requirement = {
+				kind = exactVersion;
+				version = 13.2.3;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		74901E2424ED26595AC4BE62 /* MediaEngine */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 939BB46A04C3640C8C427E92 /* XCLocalSwiftPackageReference "Packages/MediaEngine" */;
+			productName = MediaEngine;
+		};
+		E29CEC1EE32E9DE5220E6389 /* Nuke */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 41FFE5457D1A557C3317F2E5 /* XCRemoteSwiftPackageReference "Nuke" */;
+			productName = Nuke;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 98F54143AB4E86B28C3AFEE0 /* Project object */;
+}

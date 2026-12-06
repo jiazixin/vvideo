@@ -30,3 +30,15 @@ __pycache__/
 /android/*.iml
 *.apk
 *.aab
+
+# Local iOS builds, signing config and test output
+xcuserdata/
+*.xcuserstate
+/ios/build/
+/ios/test-results/
+/ios/Configs/Local.xcconfig
+/ios/Packages/*/.build/
+/ios/Packages/*/.swiftpm/
+*.ipa
+*.xcarchive
+*.dSYM

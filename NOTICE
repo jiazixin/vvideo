@@ -6,7 +6,7 @@ terms of the GNU General Public License as published by the Free Software
 Foundation, either version 3 of the License, or (at your option) any later
 version. See LICENSE for the full text.
 
-The Android album layout contains code ported from Telegram for Android
+The Android and iOS album layouts contain code ported from Telegram for Android
 (https://github.com/DrKLO/Telegram), licensed under the GNU GPL version 2 or
 later, Copyright Nikolai Kudashov, 2013-2018:
 
@@ -15,4 +15,39 @@ later, Copyright Nikolai Kudashov, 2013-2018:
   android/app/src/main/kotlin/dev/vvideo/feature/library/album/AlbumGeometry.kt
     cell sizing and corner radii from ChatMessageCell
 
+  ios/vvideo/Features/Library/TelegramGroupedLayout.swift
+    Swift port of grouped media positions and row selection
+  ios/vvideo/Features/Library/AlbumGeometry.swift
+    Swift port of cell sizing, spanning rows and corner radii
+
 vvideo is not affiliated with Telegram and does not use its name or logo.
+
+The iOS media engine links the MPVKit LGPL product, version 1.1.0-n9.0.2.
+MPVKit is provided under LGPL-3.0. Its bundled libmpv, FFmpeg, MoltenVK,
+dav1d and other components retain their respective upstream licenses.
+https://github.com/mpvkit/MPVKit/tree/1.1.0-n9.0.2
+https://github.com/mpvkit/MPVKit/blob/1.1.0-n9.0.2/LICENSE
+
+Nuke 13.2.3 (https://github.com/kean/Nuke/tree/13.2.3)
+
+The MIT License (MIT)
+
+Copyright (c) 2015-2026 Alexander Grebenyuk
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

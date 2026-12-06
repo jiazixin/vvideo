@@ -32,7 +32,7 @@ vvideo indexes an existing media library where it already lives. A Go service sc
 
 **First release, partially accepted.** The server and app are implemented and tested on synthetic media and on a real phone (iQOO 12 Pro). Not yet verified: a full real library on a NAS, every codec/container combination, and a persistent production deployment. After the final layout fix on 2026-11-01, all three warm-album rounds at 120 Hz met the 1% deadline-overrun target; actual 144 Hz, NAS and Wi-Fi conditions remain unverified. The [acceptance record](docs/ACCEPTANCE.md) lists what was measured, on which build, and the known limitations.
 
-Scope of this release: home network only, original-quality playback, Android only. Out of scope: public internet service, transcoding, iOS and recommendations.
+The Go server, Android app and [personal self-signed iOS client](ios/README.md) use the home network and original media. iOS device acceptance is pending. Public internet service, transcoding, App Store distribution and recommendations are outside the project scope.
 
 ## Features
 
@@ -40,8 +40,8 @@ Scope of this release: home network only, original-quality playback, Android onl
 
 - Streaming, batched scans of large folder trees. A failed or offline scan keeps the previous index, and a file is only treated as deleted after two consecutive complete, healthy scans.
 - SQLite in WAL mode with one writer and four read-only connections; the database lives on local disk while media may sit on a network mount.
-- Durable background jobs for `ffprobe` metadata and one WebP cover per video, with bounded concurrency and a disk-budgeted LRU cover cache. Scans, probes and covers keep running during playback, limited by their worker counts.
-- Global sorting by capture time, modification time or name, with cursor paging and stable anchors so clients can restore a position deep inside a folder. Name search covers a folder's whole subtree with bounded results.
+- Durable background jobs: fast in-process Go metadata parsing for common images (`ffprobe` for videos and fallback), one WebP cover per video, and server-composed 4-tile directory collage covers, with bounded concurrency and a disk-budgeted LRU cover cache. Scans, probes and covers keep running during playback, limited by their worker counts.
+- Global sorting by capture time, modification time or name, with cursor paging and stable anchors so clients can restore a position deep inside a folder. Name search covers a folder's whole subtree (using an SQLite FTS5 trigram index for valid UTF-8 queries of 3+ characters, falling back to an indexed scan for shorter queries) with bounded results.
 - Bearer-token API with HTTP Range, ETag and per-version checks, so a client never mixes bytes from an old and a new version of a file. Optional index hints let the client prefetch the MP4 `moov`, the MKV/WebM Cues and the TS duration tail at their original offsets.
 - Scheduled scans (cron), strict configuration validation, structured logs and graceful shutdown.
 
@@ -53,7 +53,7 @@ Scope of this release: home network only, original-quality playback, Android onl
 - A vertical video feed driven by a single reused Media3 player, a versioned byte cache and bounded, cancellable prefetch of the next video.
 - Full-screen photos with zoom and horizontal paging; media details show where the sort time came from.
 - Media cache budgets of 1, 5 or 10 GB (decimal), separate from RAM buffering. Clearing the cache keeps settings and browsing positions.
-- Light and dark themes, high-refresh-rate scrolling and playback gestures: double-tap seek, hold for 2× speed, and vertical swipes on the left or right edge for brightness or volume.
+- Light and dark themes, high-refresh-rate scrolling, centered 15-second seek/play-pause controls, and playback gestures: double-tap ±15 s seek, hold for 2× speed, and vertical swipes on the left or right edge for brightness or volume.
 
 The library size this was designed for (about 130,000 videos and 380,000 images) is the owner's estimate, not a measured count. Scale tests used a 510,000-row synthetic database, which is separate from indexing real media.
 
@@ -91,10 +91,11 @@ Android app ──HTTP (Bearer token)──▶ Go service ──▶ SQLite (inde
 ├── deploy/             systemd unit
 ├── scripts/            device measurement and synthetic-media tools
 ├── android/            Android Gradle project (:app, :core:media, :benchmark)
+├── ios/                Native iOS app, Xcode project and MediaEngine package
 └── docs/               design, API, deployment, decisions, plans and acceptance records
 ```
 
-Directory rules are in [目录规范.md](目录规范.md) (Go), [安卓目录规范.md](安卓目录规范.md) (Android) and the [project layout decision](docs/decisions/2026-10-08-project-layout.md), which also lists the project's documented exceptions. [iOS目录规范.md](iOS目录规范.md) is a general iOS baseline kept with the repository; this project has no iOS app.
+Directory rules are in [目录规范.md](目录规范.md) (Go), [安卓目录规范.md](安卓目录规范.md) (Android) and the [project layout decision](docs/decisions/2026-10-08-project-layout.md), which also lists the project's documented exceptions. [iOS directory rules](iOS目录规范.md) and [Swift conventions](iOS代码规范.md) apply to the native client.
 
 ## Getting started
 
@@ -164,7 +165,7 @@ android/gradlew -p android :app:assembleDebug
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Open Settings in the app and enter the server root URL (for example `http://192.168.1.10:8080`) and the token. HTTP and HTTPS are both accepted for any host. Plain HTTP does not encrypt the connection: anyone on the same network can read the token and the media.
+Open Connection Settings in the app, choose the protocol (HTTP or HTTPS), and enter the server host (for example `192.168.1.10`), port (for example `8080`) and token. HTTP and HTTPS are both accepted for any host. Plain HTTP does not encrypt the connection: anyone on the same network can read the token and the media.
 
 Tokens are stored encrypted with an Android Keystore AES/GCM key. This change retains no old API or plaintext-token compatibility path; upgrading an older development build requires entering the token again.
 

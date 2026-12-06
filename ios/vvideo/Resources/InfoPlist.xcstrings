@@ -1,0 +1,10 @@
+{
+  "sourceLanguage" : "zh-Hans",
+  "strings" : {
+    "NSLocalNetworkUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {"zh-Hans":{"stringUnit":{"state":"translated","value":"连接局域网中的媒体服务器，浏览和播放你的媒体。"}}}
+    }
+  },
+  "version" : "1.0"
+}
