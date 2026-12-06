@@ -24,7 +24,7 @@ cp configs/config.example.yaml configs/config.local.yaml
 go run ./cmd/vvideo --config configs/config.local.yaml
 ```
 
-To reach a server on your computer from a USB-connected phone, forward the port and enter `http://127.0.0.1:8080` in the app's Settings:
+To reach a server on your computer from a USB-connected phone, forward the port and select `HTTP`, host `127.0.0.1`, port `8080` in the app's Connection Settings:
 
 ```sh
 adb reverse tcp:8080 tcp:8080
@@ -43,7 +43,7 @@ adb reverse tcp:8080 tcp:8080
 
 **Kotlin / Android**
 
-- Kotlin official code style (`kotlin.code.style=official`), four-space indents, one statement per line, lines up to 120 columns. Android Studio's *Reformat Code* produces the expected layout.
+- Formatting is checked by `ktlint` (`intellij_idea` style in `android/.editorconfig`, four-space indents, lines up to 120 columns; `android/gradle.properties` sets `kotlin.code.style=official`). Run `ktlint` locally before pushing.
 - Feature code stays in its `feature/<name>` package; `data/`, `model/` and `ui/` never import a feature. `:core:media` never depends on `:app`.
 - A `*Route` collects state and wires navigation; a `*Screen` takes immutable state and callbacks. No file, network or database work on the main thread or inside composables.
 - User-visible text goes in `res/values/strings.xml`; remove strings that are no longer used.
@@ -57,6 +57,7 @@ Run these before opening a pull request. All must pass.
 gofmt -l .          # prints nothing
 go vet ./...
 go test ./...
+(cd android && ktlint "**/src/**/*.kt" "**/*.kts")
 android/gradlew -p android :app:testDebugUnitTest :core:media:testDebugUnitTest \
   :app:lintDebug :core:media:lintDebug :app:assembleDebug :app:assembleProfile
 ```
