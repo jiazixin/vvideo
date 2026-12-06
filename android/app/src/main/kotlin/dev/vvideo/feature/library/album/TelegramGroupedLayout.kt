@@ -444,17 +444,7 @@ internal object TelegramGroupedLayout {
             var bestH3 = 0f
             val maxHeight = (maxSizeWidth / 3 * 4).toFloat()
 
-            fun consider(
-                lines: Int,
-                c0: Int,
-                c1: Int,
-                c2: Int,
-                c3: Int,
-                h0: Float,
-                h1: Float,
-                h2: Float,
-                h3: Float,
-            ) {
+            fun consider(lines: Int, c0: Int, c1: Int, c2: Int, c3: Int, h0: Float, h1: Float, h2: Float, h3: Float) {
                 var height = h0 + h1
                 var minLineHeight = min(h0, h1)
                 if (lines > 2) {

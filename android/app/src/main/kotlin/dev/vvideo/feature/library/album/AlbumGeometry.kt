@@ -43,9 +43,8 @@ internal object AlbumGeometryCalculator {
     )
 
     private val cache = object : LinkedHashMap<GeometryKey, AlbumGeometry>(64, 0.75f, true) {
-        override fun removeEldestEntry(
-            eldest: MutableMap.MutableEntry<GeometryKey, AlbumGeometry>?,
-        ): Boolean = size > MAX_CACHED_GEOMETRIES
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<GeometryKey, AlbumGeometry>?): Boolean =
+            size > MAX_CACHED_GEOMETRIES
     }
 
     /** Computes [AlbumGeometry] for [ratios], reusing bounded LRU entries on repeat scrolls. */
