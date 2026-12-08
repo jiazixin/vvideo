@@ -88,6 +88,8 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate, UIGestu
     private var loadKey = ""
     private var level: CGFloat = 0
     private var brightness = false
+    private var holdOrigin: CGFloat = 0
+    private let selectionFeedback = UISelectionFeedbackGenerator()
     private var edge: UIPanGestureRecognizer?
     init(model: ViewerModel, item: Media) {
         self.model = model
@@ -119,6 +121,8 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate, UIGestu
             let long = UILongPressGestureRecognizer(target: self, action: #selector(hold(_:)))
             long.minimumPressDuration = 0.4
             let pan = UIPanGestureRecognizer(target: self, action: #selector(adjust(_:)))
+            pan.require(toFail: long)
+            double.require(toFail: long)
             pan.delegate = self
             pan.maximumNumberOfTouches = 1
             view.addGestureRecognizer(long)
@@ -217,8 +221,23 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate, UIGestu
     }
     @objc private func hold(_ recognizer: UILongPressGestureRecognizer) {
         switch recognizer.state {
-        case .began: model.storage.player.setRate(2)
-        case .ended, .failed, .cancelled: model.storage.player.setRate(model.rate)
+        case .began:
+            guard model.item.id == item.id else { return }
+            holdOrigin = recognizer.location(in: view).x
+            model.beginHold()
+            if model.heldRate != nil { pagerScroll?.isScrollEnabled = false }
+            selectionFeedback.prepare()
+        case .changed:
+            guard model.item.id == item.id, let current = model.heldRate else { return }
+            let rate = HoldSpeed.rate(displacement: recognizer.location(in: view).x - holdOrigin)
+            if rate != current {
+                model.updateHold(rate)
+                selectionFeedback.selectionChanged()
+                selectionFeedback.prepare()
+            }
+        case .ended, .failed, .cancelled:
+            pagerScroll?.isScrollEnabled = true
+            if model.item.id == item.id { model.endHold() }
         default: break
         }
     }
@@ -247,8 +266,8 @@ final class MediaPageController: UIViewController, UIScrollViewDelegate, UIGestu
                 slider.setValue(Float(value), animated: false)
                 slider.sendActions(for: .touchUpInside)
             }
-            model.showLevel(value)
-        default: model.showLevel(nil)
+            model.showLevel(value, brightness: brightness)
+        default: model.showLevel(nil, brightness: brightness)
         }
     }
 }

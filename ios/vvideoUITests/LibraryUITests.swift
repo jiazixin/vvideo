@@ -3,9 +3,10 @@ import Network
 import XCTest
 
 @MainActor final class LibraryUITests: XCTestCase {
-    private func app() -> XCUIApplication {
+    private func app(light: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["VVIDEO_UI_SUITE"] = UUID().uuidString
+        if light { app.launchArguments = ["-vvideo.theme", "light"] }
         app.launch()
         return app
     }
@@ -25,11 +26,18 @@ import XCTest
     func testLocalGoService() throws {
         try XCTSkipUnless(
             ProcessInfo.processInfo.environment["VVIDEO_GO_E2E"] == "1", "Enable the Go fixture in ios/README.md")
-        try exerciseLibrary(port: 18187)
+        try exerciseLibrary(port: 18187, light: true)
     }
 
-    private func exerciseLibrary(port: UInt16) throws {
-        let app = app()
+    private func attachScreenshot(_ app: XCUIApplication, name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func exerciseLibrary(port: UInt16, light: Bool = false) throws {
+        let app = app(light: light)
         let host = app.textFields["connection.host"]
         XCTAssertTrue(host.waitForExistence(timeout: 8))
         host.tap()
@@ -51,6 +59,25 @@ import XCTest
         }
         let library = button(prefix: "library.")
         XCTAssertTrue(library.waitForExistence(timeout: 10))
+        // Password AutoFill may cover the new home immediately after submitting the synthetic token.
+        if #available(iOS 26, *) {
+            let later = app.buttons.matching(NSPredicate(format: "label IN %@", ["以后", "Not Now"])).firstMatch
+            if later.waitForExistence(timeout: 5) {
+                later.tap()
+                XCTAssertTrue(later.waitForNonExistence(timeout: 5))
+            }
+        }
+        let searchButton = app.buttons["home.search"]
+        XCTAssertTrue(searchButton.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        searchButton.tap()
+        let query = app.textFields["home.query"]
+        XCTAssertTrue(query.waitForExistence(timeout: 3))
+        query.tap()
+        query.typeText("NoSuchLibrary")
+        XCTAssertTrue(library.waitForNonExistence(timeout: 3))
+        app.buttons["home.search"].tap()
+        XCTAssertTrue(library.waitForExistence(timeout: 3))
+        attachScreenshot(app, name: "Library home")
         library.tap()
         let album = app.collectionViews["album.collection"]
         XCTAssertTrue(album.waitForExistence(timeout: 5))
@@ -68,6 +95,7 @@ import XCTest
         photo.tap()
         let info = app.buttons["viewer.details"]
         XCTAssertTrue(info.waitForExistence(timeout: 5))
+        attachScreenshot(app, name: "Photo controls")
         info.tap()
         let detailForm = app.descendants(matching: .any)["detail.form"].firstMatch
         XCTAssertTrue(detailForm.waitForExistence(timeout: 4))
@@ -86,9 +114,38 @@ import XCTest
         XCTAssertTrue(app.buttons["viewer.play"].waitForExistence(timeout: 5))
         let frame = app.descendants(matching: .any)["viewer.frame"].firstMatch
         XCTAssertTrue(frame.waitForExistence(timeout: 15))
+        let timeline = app.descendants(matching: .any)["viewer.timeline"].firstMatch
+        XCTAssertTrue(timeline.exists)
+        // Let the two-second fixture stop so normal playback cannot satisfy the drag assertion.
+        let end = Duration.seconds(2).formatted(.time(pattern: .minuteSecond))
+        let zero = Duration.zero.formatted(.time(pattern: .minuteSecond))
+        let one = Duration.seconds(1).formatted(.time(pattern: .minuteSecond))
+        let finished = NSPredicate(format: "value == %@", "\(end) / \(end)")
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: finished, object: timeline)], timeout: 5),
+            .completed)
+        let origin = timeline.coordinate(withNormalizedOffset: CGVector(dx: 0.24, dy: 0.5))
+        origin.tap()
+        XCTAssertEqual(timeline.value as? String, "\(zero) / \(end)")
+        origin.press(
+            forDuration: 0.1, thenDragTo: timeline.coordinate(withNormalizedOffset: CGVector(dx: 0.68, dy: 0.5)))
+        XCTAssertEqual(timeline.value as? String, "\(one) / \(end)")
+        let hold = app.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.37))
+        let faster = app.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: 0.37))
+        hold.press(forDuration: 0.8, thenDragTo: faster, withVelocity: .slow, thenHoldForDuration: 0.7)
+        XCTAssertTrue(app.buttons["viewer.play"].exists)
+        XCTAssertEqual(filename.label, "movie-1.mp4")
+        let mute = app.buttons["viewer.mute"]
+        let audible = mute.label
+        mute.tap()
+        XCTAssertNotEqual(mute.label, audible)
+        attachScreenshot(app, name: "Video transport")
         app.swipeUp()
         XCTAssertTrue(filename.wait(for: \.label, toEqual: "movie-2.mkv", timeout: 6))
         XCTAssertTrue(frame.wait(for: \.label, toEqual: "movie-2.mkv", timeout: 15))
+        XCTAssertNotEqual(mute.label, audible)
+        mute.tap()
+        XCTAssertEqual(mute.label, audible)
         app.buttons["viewer.back"].tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
         app.buttons["home.settings"].tap()
@@ -185,7 +242,9 @@ private final class SyntheticLibrary: Sendable {
         } else if !header.lowercased().contains("authorization: bearer synthetic\r\n") {
             status = "401 Unauthorized"
         } else if path == "/api/libraries" {
-            body = Data(#"{"items":[{"id":"lib","name":"Fixture","directory_id":1,"healthy":true}]}"#.utf8)
+            body = Data(
+                #"{"items":[{"id":"lib","name":"Fixture","directory_id":1,"healthy":true},{"id":"archive","name":"Archive","directory_id":3,"healthy":false}]}"#
+                    .utf8)
         } else if path.hasPrefix("/api/directories/1/children") {
             body = Data(#"{"items":[{"id":2,"library_id":"lib","name":"child","revision":1}]}"#.utf8)
         } else if path.hasPrefix("/api/directories/1/search") {

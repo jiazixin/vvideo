@@ -20,6 +20,14 @@ later, Copyright Nikolai Kudashov, 2013-2018:
   ios/vvideo/Features/Library/AlbumGeometry.swift
     Swift port of cell sizing, spanning rows and corner radii
 
+The iOS video player lens glass refraction mesh on iOS 18 contains code
+adapted from Telegram for iOS (https://github.com/TelegramMessenger/Telegram-iOS),
+licensed under the GNU GPL version 2 or later:
+
+  ios/vvideo/Features/Player/LensGlassOrb.swift
+    polar rim displacement curve and circular glass lens mesh adapted from
+    MeshTransform/GenerateMesh.swift, LegacyGlassView.swift and GlassBackgroundComponent.swift
+
 vvideo is not affiliated with Telegram and does not use its name or logo.
 
 The iOS media engine links the MPVKit LGPL product, version 1.1.0-n9.0.2.

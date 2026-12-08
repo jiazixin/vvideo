@@ -27,31 +27,7 @@ import SwiftUI
             NavigationStack(path: $model.path) {
                 Group {
                     if let api = model.api {
-                        ScrollView {
-                            if let error = model.error { Text(error).padding() }
-                            LazyVGrid(
-                                columns: [GridItem(.flexible()), GridItem(.flexible())], alignment: .leading,
-                                spacing: 16
-                            ) {
-                                ForEach(model.libraries) { library in
-                                    Button {
-                                        model.path.append(library.folder)
-                                    } label: {
-                                        DirectoryCard(
-                                            folder: library.folder, online: library.healthy,
-                                            images: model.storage.images, connection: api.connection)
-                                    }.buttonStyle(.plain).accessibilityIdentifier("library.\(library.id)")
-                                }
-                            }.padding(12)
-                        }.background(LibraryPalette.page).navigationTitle("媒体库").refreshable { await model.refresh() }
-                            .accessibilityIdentifier("library.home")
-                            .toolbar {
-                                Button {
-                                    settings = true
-                                } label: {
-                                    Image(systemName: "gearshape")
-                                }.accessibilityLabel("设置").accessibilityIdentifier("home.settings")
-                            }
+                        LibraryHomeView(model: model, connection: api.connection, settings: $settings)
                     } else {
                         connection
                     }

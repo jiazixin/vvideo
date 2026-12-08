@@ -72,10 +72,14 @@
         private var failureObserver: NSObjectProtocol?
         private var endObserver: NSObjectProtocol?
         private var generation = UUID()
+        private var seekLatch = SeekLatch()
         private var handle: OpaquePointer?
         private var url: URL?
         private var route = PlaybackRoute.native
         private var rate: Double = 1
+        public var isMuted: Bool {
+            handle == nil ? native.isMuted : property("mute", flag: true) > 0
+        }
         public private(set) var isPaused = true
         public private(set) var ready = false
         public private(set) var errorCode: Int32?
@@ -157,11 +161,15 @@
             }
             guard check(mpv_set_option(context, "wid", MPV_FORMAT_INT64, &address)) else { return }
             for (key, value) in [
+                ("mute", native.isMuted ? "yes" : "no"),
                 ("vo", "gpu-next"), ("gpu-api", "vulkan"), ("gpu-context", "moltenvk"), ("hwdec", "videotoolbox"),
-                ("demuxer-max-bytes", "32MiB"), ("demuxer-max-back-bytes", "4MiB"), ("terminal", "no"), ("ytdl", "no"),
+                ("demuxer-max-bytes", "32MiB"), ("demuxer-max-back-bytes", "4MiB"), ("terminal", "no"),
             ] {
                 guard check(mpv_set_option_string(context, key, value)) else { return }
             }
+            // Some libmpv builds omit the optional URL hook entirely.
+            let disableHook = mpv_set_option_string(context, "ytdl", "no")
+            guard disableHook == MPV_ERROR_OPTION_NOT_FOUND.rawValue || check(disableHook) else { return }
             if start > 0, !check(mpv_set_option_string(context, "start", String(start))) { return }
             guard check(mpv_initialize(context)) else { return }
             _ = check(mpv_command_string(context, "loadfile \(url.absoluteString)"))
@@ -188,6 +196,7 @@
                 {
                     let paused = isPaused
                     let resumeAt = seconds
+                    seekLatch.reset()
                     if let failureObserver {
                         NotificationCenter.default.removeObserver(failureObserver)
                         self.failureObserver = nil
@@ -209,22 +218,34 @@
                 } else {
                     ready = nativeLayer?.isReadyForDisplay == true
                 }
-            } else if let handle {
-                while let event = mpv_wait_event(handle, 0), event.pointee.event_id != MPV_EVENT_NONE {
-                    switch event.pointee.event_id {
-                    case MPV_EVENT_PLAYBACK_RESTART:
-                        decoded = true
-                    case MPV_EVENT_END_FILE:
-                        if let end = event.pointee.data?.assumingMemoryBound(to: mpv_event_end_file.self),
-                            end.pointee.reason == MPV_END_FILE_REASON_ERROR
-                        {
-                            errorCode = end.pointee.error
-                        }
-                        isPaused = true
-                    default: break
-                    }
+            } else {
+                drainMPVEvents()
+                if seekLatch.mpvSeekActive {
+                    seekLatch.observeMPV(.position(property("time-pos"), seeking: property("seeking", flag: true) != 0))
                 }
                 if !ready, decoded, metal?.hasPresented == true { ready = property("video-out-params/w") > 0 }
+            }
+        }
+
+        private func drainMPVEvents() {
+            guard let handle else { return }
+            while let event = mpv_wait_event(handle, 0), event.pointee.event_id != MPV_EVENT_NONE {
+                switch event.pointee.event_id {
+                case MPV_EVENT_PLAYBACK_RESTART:
+                    decoded = true
+                    if seekLatch.mpvSeekActive {
+                        seekLatch.observeMPV(.restart(seeking: property("seeking", flag: true) != 0))
+                    }
+                case MPV_EVENT_END_FILE:
+                    seekLatch.observeMPV(.endFile)
+                    if let end = event.pointee.data?.assumingMemoryBound(to: mpv_event_end_file.self),
+                        end.pointee.reason == MPV_END_FILE_REASON_ERROR
+                    {
+                        errorCode = end.pointee.error
+                    }
+                    isPaused = true
+                default: break
+                }
             }
         }
 
@@ -245,6 +266,7 @@
         }
 
         public var seconds: Double {
+            if let target = seekLatch.pendingSeek { return target }
             let time = route == .native ? native.currentTime().seconds : property("time-pos")
             return time.isFinite ? max(0, time) : 0
         }
@@ -255,22 +277,47 @@
                     \.isFinite
                 ).max() ?? 0
             }
-            return seconds + property("demuxer-cache-duration")
+            return property("time-pos") + property("demuxer-cache-duration")
         }
 
         public func seek(to seconds: Double) {
             guard seconds.isFinite else { return }
+            let duration = self.duration
+            let target = max(0, duration > 0 ? min(duration, seconds) : seconds)
             if let handle {
-                mpv_command_string(handle, "seek \(max(0,seconds)) absolute+exact")
+                drainMPVEvents()
+                if mpv_command_string(handle, "seek \(target) absolute+exact") >= 0 {
+                    seekLatch.begin(to: target, route: .mpv)
+                }
             } else {
+                guard native.currentItem != nil else { return }
+                let epoch = generation
+                let token = seekLatch.begin(to: target, route: .native)
                 native.seek(
-                    to: CMTime(seconds: max(0, seconds), preferredTimescale: 600), toleranceBefore: .zero,
-                    toleranceAfter: .zero)
+                    to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero
+                ) { [weak self] _ in
+                    Task { @MainActor [weak self] in
+                        guard let self, self.generation == epoch else { return }
+                        self.seekLatch.completeNative(token: token)
+                    }
+                }
             }
         }
 
+        public func setMuted(_ muted: Bool) {
+            if let handle {
+                var flag: Int32 = muted ? 1 : 0
+                let result = mpv_set_property(handle, "mute", MPV_FORMAT_FLAG, &flag)
+                guard result >= 0 else {
+                    log.error("mpv_mute_failed code=\(result)")
+                    return
+                }
+            }
+            native.isMuted = muted
+        }
+
         public func setRate(_ value: Double) {
-            rate = min(2, max(0.5, value))
+            rate = min(3, max(0.5, value))
             if let handle {
                 mpv_set_property_string(handle, "speed", String(rate))
             } else if !isPaused {
@@ -302,6 +349,7 @@
                 self.interruption = nil
             }
             generation = UUID()
+            seekLatch.reset()
             nativeFailure = false
             decoded = false
             if let failureObserver {

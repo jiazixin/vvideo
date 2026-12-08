@@ -177,6 +177,27 @@ private final class LibraryFixture: URLProtocol {
         #expect(try await store.read(server: origin.absoluteString, folder: folder) == original)
         #expect(defaults.object(forKey: PreferenceKey.lastFolder(origin.absoluteString)) == nil)
     }
+    @Test func homeFilterCombinesNameAndAvailability() {
+        let entries = [
+            LibraryEntry(id: "a", name: "Family 旅行", directoryID: 1, healthy: true, coverVersion: nil),
+            LibraryEntry(id: "b", name: "Family 旧照", directoryID: 2, healthy: false, coverVersion: nil),
+            LibraryEntry(id: "c", name: "工作", directoryID: 3, healthy: true, coverVersion: nil),
+        ]
+        #expect(LibraryFilter.all.libraries(in: entries, matching: "").map(\.id) == ["a", "b", "c"])
+        #expect(LibraryFilter.all.libraries(in: entries, matching: " fAMiLy ").map(\.id) == ["a", "b"])
+        #expect(LibraryFilter.online.libraries(in: entries, matching: "family").map(\.id) == ["a"])
+        #expect(LibraryFilter.offline.libraries(in: entries, matching: "旧照").map(\.id) == ["b"])
+        #expect(LibraryFilter.offline.libraries(in: entries, matching: "旅行").isEmpty)
+        #expect(LibraryFilter.all.libraries(in: [], matching: " ").isEmpty)
+    }
+
+    @Test func holdSpeedStepsAndClamps() {
+        #expect(
+            [-400, -200, -160, -120, -80, -40, -39, 0, 39, 40, 80, 400].map {
+                HoldSpeed.rate(displacement: CGFloat($0))
+            } == [0.5, 0.5, 0.75, 1, 1.25, 1.5, 2, 2, 2, 2.5, 3, 3])
+    }
+
     @Test func gestureChainsAndBounds() {
         var chain = SeekChain()
         #expect(chain.tap(forward: true, time: 1) == 15)
@@ -186,5 +207,52 @@ private final class LibraryFixture: URLProtocol {
         #expect(chain.label(at: 2.4) == 0)
         #expect(SeekChain.level(start: 0, dy: -60, height: 100) == 1)
         #expect(SeekChain.level(start: 0.5, dy: 100, height: 100) == 0)
+    }
+
+    @Test func timelineScrubsAcrossTheFullVisibleTrack() {
+        #expect(
+            [-5, 0, 1, 50, 199, 200, 205].map { x in
+                VideoTimeline.scrubFraction(at: CGFloat(x), width: 200)
+            } == [0, 0, 0.005, 0.25, 0.995, 1, 1])
+        #expect(VideoTimeline.scrubFraction(at: 0.25, width: 0.5) == 0.5)
+        #expect(VideoTimeline.scrubFraction(at: 5, width: 0) == 0)
+    }
+
+    @Test func timelineKeepsHoursVisibleBeforeTheFirstHour() {
+        let short = VideoTimeline.timestamps(elapsed: 5, duration: 3599)
+        #expect(short.0 == Duration.seconds(5).formatted(.time(pattern: .minuteSecond)))
+        let (elapsed, total) = VideoTimeline.timestamps(elapsed: 5, duration: 3600)
+        #expect(elapsed == Duration.seconds(5).formatted(.time(pattern: .hourMinuteSecond)))
+        #expect(total == Duration.seconds(3600).formatted(.time(pattern: .hourMinuteSecond)))
+    }
+
+    @Test func lensGlassMeshDisplacesOuterRimInwardWithValidBounds() throws {
+        let mesh = LensGlassMesh.circle(diameter: 82)
+        #expect(!mesh.vertices.isEmpty && !mesh.faces.isEmpty)
+        let vertexCount = UInt32(mesh.vertices.count)
+        for vertex in mesh.vertices {
+            #expect(vertex.from.x.isFinite && vertex.from.y.isFinite)
+            #expect(vertex.from.x >= 0 && vertex.from.x <= 1)
+            #expect(vertex.from.y >= 0 && vertex.from.y <= 1)
+            #expect(vertex.to.x.isFinite && vertex.to.y.isFinite && vertex.to.z.isFinite)
+        }
+        for face in mesh.faces {
+            #expect(face.indices.0 < vertexCount && face.indices.1 < vertexCount)
+            #expect(face.indices.2 < vertexCount && face.indices.3 < vertexCount)
+        }
+        // First vertex sits on the +X outer edge; its source UV should be pulled inward toward the center (0.5).
+        let rightRim = try #require(mesh.vertices.first)
+        #expect(rightRim.to.x > 0.99 && rightRim.from.x < rightRim.to.x - 0.1)
+        // Last vertex is the center anchor with zero radial displacement.
+        let center = try #require(mesh.vertices.last)
+        #expect(abs(center.to.x - 0.5) < 0.001 && abs(center.from.x - 0.5) < 0.001)
+    }
+
+    @Test func playPauseGlyphProducesNonEmptyPathsAcrossMorph() {
+        let rect = CGRect(x: 0, y: 0, width: 38, height: 38)
+        for progress in [0.0, 0.25, 0.5, 0.75, 1.0] {
+            let bounds = PlayPauseGlyph(progress: progress).path(in: rect).boundingRect
+            #expect(!bounds.isEmpty && bounds.width > 10 && bounds.height > 10)
+        }
     }
 }

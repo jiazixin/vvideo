@@ -87,9 +87,12 @@ import Observation
         guard let api else { return }
         do {
             let list: Listing<LibraryEntry> = try await api.get(["libraries"])
+            guard !Task.isCancelled, self.api?.connection === api.connection else { return }
             libraries = list.items
             error = nil
-        } catch { if !Task.isCancelled { self.error = Diagnostic.message(error) } }
+        } catch {
+            if !Task.isCancelled, self.api?.connection === api.connection { self.error = Diagnostic.message(error) }
+        }
     }
     func setBudget(_ gb: Int) async throws {
         try await storage.resize(gb: gb)

@@ -9,6 +9,11 @@ import UIKit
     var duration: Double = 0
     var paused = false
 }
+enum ViewerFeedback: Equatable {
+    case level(brightness: Bool, percent: Int)
+    case skip(Int)
+}
+
 @Observable final class ViewerModel {
     let api: LibraryAPI
     let storage: MediaStorage
@@ -35,13 +40,16 @@ import UIKit
     }
     var detail = false
     var message: String?
-    var rate: Double = 1
+    private(set) var rate: Double = 1
+    private(set) var heldRate: Double?
+    private var pausedBeforeHold = false
+    private(set) var isMuted: Bool
     var ready = false
-    var feedback: String?
+    private(set) var feedback: ViewerFeedback?
     var refresh = UUID()
     let clock = PlaybackClock()
     private var seekChain = SeekChain()
-    private var levelText: String?
+    private var levelFeedback: ViewerFeedback?
     private var generation = UUID()
     private var stopped = false
     private var moving = false
@@ -60,6 +68,7 @@ import UIKit
         self.sort = sort
         self.api = api
         self.storage = storage
+        isMuted = storage.player.isMuted
         self.hints = hints
     }
     var isVideo: Bool { item.kind == .video }
@@ -112,6 +121,7 @@ import UIKit
         }
     }
     func transition() {
+        endHold()
         moving = true
         wasPaused = storage.player.isPaused
         warming?.cancel()
@@ -135,13 +145,15 @@ import UIKit
         generation = UUID()
         moving = false
         loading?.cancel()
+        heldRate = nil
         storage.player.stop()
+        storage.player.setRate(rate)
         item = media
         ready = false
         message = nil
         feedback = nil
         seekChain = SeekChain()
-        levelText = nil
+        levelFeedback = nil
         pendingSeek = nil
         clock.seconds = 0
         clock.buffered = 0
@@ -166,7 +178,7 @@ import UIKit
                 guard epoch == generation else { return }
                 await storage.player.open(url: url, name: media.name)
                 guard epoch == generation, !Task.isCancelled else { return }
-                storage.player.setRate(rate)
+                storage.player.setRate(heldRate ?? rate)
                 if moving { storage.player.setPaused(true) }
             } catch { if !Task.isCancelled && epoch == generation { message = Diagnostic.message(error) } }
         }
@@ -205,7 +217,7 @@ import UIKit
         clock.paused = player.isPaused
         let now = ProcessInfo.processInfo.systemUptime
         let amount = seekChain.label(at: now)
-        feedback = levelText ?? (amount == 0 ? nil : "\(amount>0 ? "+":"")\(amount) s")
+        feedback = levelFeedback ?? (amount == 0 ? nil : .skip(amount))
         let next = ready && !player.buffering ? neighbor(direction) : nil
         if next?.id != queuedNeighbor {
             queuedNeighbor = next?.id
@@ -232,19 +244,49 @@ import UIKit
         let now = ProcessInfo.processInfo.systemUptime
         let step = chain ? seekChain.tap(forward: forward, time: now) : (forward ? 15 : -15)
         let start = now - seekTime <= 0.6 ? pendingSeek ?? storage.player.seconds : storage.player.seconds
-        let target = min(duration, max(0, start + Double(step)))
+        seek(to: start + Double(step))
+    }
+    func seek(to seconds: Double) {
+        guard seconds.isFinite else { return }
+        let target = min(duration, max(0, seconds))
         pendingSeek = target
-        seekTime = now
+        seekTime = ProcessInfo.processInfo.systemUptime
         storage.player.seek(to: target)
+        clock.seconds = target
         sample()
     }
-    func showLevel(_ value: CGFloat?) {
-        levelText = value.map { String(localized: "\(Int(($0*100).rounded()))%") }
-        feedback = levelText
+    func showLevel(_ value: CGFloat?, brightness: Bool) {
+        levelFeedback = value.map { .level(brightness: brightness, percent: Int(($0 * 100).rounded())) }
+        feedback = levelFeedback
+    }
+    func toggleMute() {
+        storage.player.setMuted(!storage.player.isMuted)
+        isMuted = storage.player.isMuted
+    }
+    func setRate(_ value: Double) {
+        rate = value
+        storage.player.setRate(heldRate ?? value)
+    }
+    func beginHold() {
+        guard isVideo, ready, !moving, !stopped, message == nil, heldRate == nil else { return }
+        pausedBeforeHold = storage.player.isPaused
+        updateHold(2)
+        if pausedBeforeHold { storage.player.setPaused(false) }
+    }
+    func updateHold(_ value: Double) {
+        heldRate = value
+        storage.player.setRate(value)
+    }
+    func endHold() {
+        guard heldRate != nil else { return }
+        heldRate = nil
+        if pausedBeforeHold { storage.player.setPaused(true) }
+        storage.player.setRate(rate)
     }
     func stop() {
         restoreBrightness()
         guard !stopped else { return }
+        heldRate = nil
         stopped = true
         moving = true
         warming?.cancel()
